@@ -86,7 +86,7 @@ từ dữ liệu nguồn. Dữ liệu nguồn, dữ liệu người dùng và c�
 
 ![Backup và disaster recovery](diagrams/03-backup-dr.png)
 
-Nguồn: trang 3 của [diagrams/waterdash-aws.drawio](diagrams/waterdash-aws.drawio).
+Nguồn: trang 3-Backup-DR của [diagrams/waterdash-aws.drawio](diagrams/waterdash-aws.drawio).
 
 | Chiến lược | RTO | RPO | Chi phí thường trực | Chọn? |
 |---|---|---|---|---|

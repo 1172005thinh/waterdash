@@ -33,7 +33,7 @@ phương án triển khai thứ hai, dùng **cùng image Docker**.
 
 Sơ đồ vẽ bằng bộ icon chính thức AWS Architecture Icons (thư viện `aws4` của draw.io).
 File nguồn chỉnh sửa được: [diagrams/waterdash-aws.drawio](diagrams/waterdash-aws.drawio)
-(mở bằng draw.io / diagrams.net, 3 trang). Ảnh PNG bên dưới xuất từ file đó; sửa sơ đồ
+(mở bằng draw.io / diagrams.net, 4 trang). Ảnh PNG bên dưới xuất từ file đó; sửa sơ đồ
 thì xuất lại ảnh cùng tên.
 
 Quy ước theo hướng dẫn vẽ sơ đồ của AWS:
@@ -46,6 +46,12 @@ Quy ước theo hướng dẫn vẽ sơ đồ của AWS:
 - Người dùng và hệ thống ngoài (Figshare, GitHub Actions) nằm ngoài khung AWS Cloud.
 - Luồng chính đi trái → phải, mũi tên vuông góc; nét đứt cho luồng phụ (DNS, pull
   image, kiểm JWT); số tròn đen là bước, giải thích trong chú thích "Các bước".
+
+**Sơ đồ toàn cảnh (một trang)**: phục vụ người dùng, pipeline dữ liệu và ML, streaming,
+backup/DR trong cùng một hình. Dùng hình này khi trình bày; ba hình sau là bản chi tiết
+từng phần.
+
+![Sơ đồ toàn cảnh waterdash trên AWS](diagrams/00-full-architecture.png)
 
 ![Kiến trúc tổng thể: luồng phục vụ người dùng](diagrams/01-overview.png)
 
