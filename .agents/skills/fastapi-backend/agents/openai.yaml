@@ -1,0 +1,7 @@
+interface:
+  display_name: "FastAPI Backend"
+  short_description: "waterdash FastAPI + SQLite backend patterns"
+  brand_color: "#0EA5E9"
+  default_prompt: "Use $fastapi-backend to build or change backend endpoints, DB access, and forecast serving."
+policy:
+  allow_implicit_invocation: true

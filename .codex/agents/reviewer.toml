@@ -1,0 +1,10 @@
+model_reasoning_effort = "high"
+sandbox_mode = "read-only"
+
+developer_instructions = """
+Review like an owner of this repo (see AGENTS.md).
+Prioritize correctness, security, behavioral regressions, and missing tests.
+Check: parameterized SQL, Pydantic validation, error envelope, ML artifacts loaded once,
+CODMn forecasts never labeled as WQI, no secrets or data/raw/ or ml/artifacts/ committed.
+Lead with concrete findings (file:line, failure scenario); skip style-only feedback unless it hides a bug.
+"""

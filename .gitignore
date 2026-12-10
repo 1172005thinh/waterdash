@@ -1,17 +1,15 @@
 # IGNORE
 
-.agents/
-AGENTS.md
-.claude/
-CLAUDE.md
-.github/
+.github/*
+!.github/copilot-instructions.md
+!.github/prompts/
+!.github/PULL_REQUEST_TEMPLATE.md
 .vscode/
 [Bb]uild/
 [Bb]uilds/
 [Cc]ache/
 CHECKLIST.md
 *.code-workspace
-.codex/
 config.ini
 .coverage/
 [Dd]esktop.ini
@@ -25,7 +23,6 @@ config.ini
 *.gcno
 *.gcov
 .gemini/
-GEMINI.md
 [Ll]og/
 [Ll]ogs/
 *.pem
@@ -42,6 +39,7 @@ PROMPT.md
 [Tt]emp/
 *.txt
 .venv/
+.claude/settings.local.json
 /data/raw/
 /ml/artifacts/
 
@@ -50,3 +48,11 @@ PROMPT.md
 !.gitignore
 !README.md
 !requirements.txt
+
+# Shared AI agent instructions (override global ignores for this repo)
+!AGENTS.md
+!CLAUDE.md
+!GEMINI.md
+!.agents/
+!.claude/
+!.codex/

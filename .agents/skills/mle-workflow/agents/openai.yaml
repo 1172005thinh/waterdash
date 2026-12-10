@@ -1,0 +1,7 @@
+interface:
+  display_name: "MLE Workflow"
+  short_description: "ML data contracts, evaluation, and serving"
+  brand_color: "#14B8A6"
+  default_prompt: "Use $mle-workflow to plan or review the forecasting/imputation pipeline."
+policy:
+  allow_implicit_invocation: true

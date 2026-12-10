@@ -1,0 +1,7 @@
+interface:
+  display_name: "Security Review"
+  short_description: "Python/FastAPI security checklist"
+  brand_color: "#EF4444"
+  default_prompt: "Use $security-review to review sensitive code and deployment config with the security checklist."
+policy:
+  allow_implicit_invocation: true
