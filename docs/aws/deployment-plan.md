@@ -6,7 +6,7 @@
 
 **Architecture:** Web tĩnh nằm trên S3 + CloudFront. Đường `/api/*` đi qua API Gateway HTTP API (JWT Cognito), qua VPC Link tới ALB nội bộ rồi tới ECS Fargate. SQLite là *artifact chỉ đọc* trong S3, được mỗi task tải về khi khởi động, nên API stateless và scale ngang được. Pipeline dữ liệu + ML do Step Functions điều phối (EventBridge Scheduler kích hoạt), gồm SageMaker Pipeline (features → train → evaluate → gate → register → batch transform → publish). Backup dùng S3 versioning + CRR, AWS Backup và ECR replication.
 
-**Tech Stack:** Terraform ≥ 1.10 (`hashicorp/aws ~> 6.0`), Docker, Python 3.11, FastAPI, scikit-learn, SageMaker Python SDK v2 (`sagemaker>=2.232,<3`), AWS CLI v2, GitHub Actions (OIDC), Locust.
+**Tech Stack:** Terraform ≥ 1.11 (`hashicorp/aws ~> 6.0`), Docker, Python 3.11, FastAPI, scikit-learn, SageMaker Python SDK v2 (`sagemaker>=2.232,<3`), AWS CLI v2, GitHub Actions (OIDC), Locust.
 
 **Spec:** [`docs/aws/architecture.md`](architecture.md) (kiến trúc). Tài liệu đi kèm: [`ml-sagemaker.md`](ml-sagemaker.md), [`backup-dr.md`](backup-dr.md), [`cost.md`](cost.md).
 
@@ -26,7 +26,11 @@
 
 ## Review Focus
 
-1. **SQLite trong S3 bị thiếu hoặc hỏng khi task khởi động.** Init container phải fail, ECS giữ task cũ (deployment circuit breaker rollback). Bước Publish phải từ chối DB không qua `integrity_check` → test `test_publish_rejects_corrupt_db` (Task 9).
+1. **SQLite trong S3 bị thiếu hoặc hỏng khi task khởi động.**
+   - File thiếu: `fetch-db` fail, container `api` không chạy.
+   - File hỏng: `s3 cp` vẫn thành công, nhưng `/api/v1/health` trả `503`, nên task mới không qua health check ALB. Task cũ vẫn phục vụ (`minimumHealthyPercent=100`).
+   - **Circuit breaker không cứu được trường hợp này**: rollback chỉ quay về task definition cũ, mà task definition cũ vẫn tải cùng key `sqlite/current/`. Vì vậy Step Functions phải khôi phục version S3 trước đó khi rollout thất bại (Task 11).
+   - Phòng ngừa từ gốc: bước Publish từ chối DB không qua `integrity_check` → test `test_publish_rejects_corrupt_db` (Task 9).
 2. **Model không thắng baseline persistence.** Pipeline phải dừng ở `GateOnBaseline` (FailStep), không register, không batch transform; dashboard giữ dự báo cũ → test `test_evaluate_equal_mae_does_not_beat_baseline` (Task 8).
 3. **Sai thứ tự cột hoặc dòng header khi gọi Batch Transform** sẽ cho dự báo sai mà không báo lỗi → test `test_invocations_rejects_wrong_column_count` (Task 6) và `test_transform_input_has_no_header_and_feature_order` (Task 7).
 4. **Trạm có quan sát cuối đã cũ**: `forecast_date` có thể là ngày trong quá khứ. Phải giữ nguyên `last_observation_date` và `forecast_date` qua vòng Batch Transform → test `test_read_transform_output_keeps_dates` (Task 7).
@@ -92,7 +96,7 @@
 
 ## Phase 1 — Container hoá và chạy API trên AWS
 
-**Điều kiện:** đã đăng nhập AWS CLI (`aws sts get-caller-identity` OK), đã cài Terraform ≥ 1.10 và Docker. Nếu dùng **AWS Academy Learner Lab**: không tạo được IAM role mới (phải dùng `LabRole`), một số service (Cognito, GuardDuty, Backup cross-region…) có thể bị chặn. Hãy kiểm tra trước và đánh dấu task bị ảnh hưởng.
+**Điều kiện:** đã đăng nhập AWS CLI (`aws sts get-caller-identity` OK), đã cài Terraform ≥ 1.11 và Docker. Nếu dùng **AWS Academy Learner Lab**: không tạo được IAM role mới (phải dùng `LabRole`), một số service (Cognito, GuardDuty, Backup cross-region…) có thể bị chặn. Hãy kiểm tra trước và đánh dấu task bị ảnh hưởng.
 
 ### Task 1 (A1): Dockerfile đa target (`api`, `ml`)
 
@@ -123,7 +127,12 @@
 
 **Interfaces — Produces (outputs):** `vpc_id`, `public_subnet_ids`, `private_subnet_ids`, `data_bucket`, `ml_bucket`, `web_bucket`, `logs_bucket`, `kms_key_arn`, `ecr_api_url`, `ecr_ml_url`.
 
-Backend state: S3 với `use_lockfile = true` (Terraform ≥ 1.10, không cần DynamoDB lock).
+**Biến env dev cố định:**
+- `enable_compute` (bool, mặc định `true`) bật/tắt mọi tài nguyên **tính tiền theo giờ**: module `ecs_api` (ALB, ECS, public IP), VPC Link + HTTP API, WAF Web ACL (`us-east-1`), `enable_nat_gateway`, và Kinesis/IoT rule của module `streaming`.
+- Tài nguyên lưu trữ (S3, ECR, KMS, Cognito, DynamoDB, vault backup) **không** phụ thuộc biến này.
+- Tắt sau buổi làm việc: `terraform apply -var enable_compute=false`. `terraform destroy` toàn bộ chỉ chạy khi kết thúc môn (xem `backup-dr.md` mục 6).
+
+Backend state: S3 với `use_lockfile = true` (GA từ Terraform 1.11; ở 1.10 còn experimental). Không cần DynamoDB lock.
 
 - [ ] **Step 1:** Viết bootstrap, `apply` một lần.
 - [ ] **Step 2:** Viết các module và env dev.
@@ -157,7 +166,12 @@ Quyết định cố định:
 
 - [ ] **Step 1:** Viết module. `apply`.
 - [ ] **Step 2: Verify.** `aws ecs describe-services ...` trả `runningCount = 2`. Từ CloudShell trong VPC (hoặc tạm thời gắn listener public), `curl http://<alb>/api/v1/health` → `200`.
-- [ ] **Step 3: Verify Review Focus #1.** Upload một file rác vào `sqlite/current/`, gọi `aws ecs update-service --force-new-deployment`. Mong đợi: task mới fail health check, circuit breaker rollback, service vẫn `200`. Sau đó khôi phục file (S3 versioning: copy lại version trước).
+- [ ] **Step 3: Verify Review Focus #1.** Upload một file rác vào `sqlite/current/`, gọi `aws ecs update-service --force-new-deployment`. Mong đợi:
+  - task mới có `/api/v1/health` = `503` và bị ALB đánh dấu unhealthy;
+  - task cũ vẫn phục vụ, `curl health` qua ALB vẫn `200`;
+  - deployment kết thúc với `rolloutState=FAILED`.
+
+  Sau đó khôi phục version trước bằng `aws s3api copy-object ... ?versionId=<cũ>` rồi deploy lại. Bước khôi phục này được tự động hoá ở Task 11 (`RestorePreviousDb`).
 - [ ] **Step 4: Commit** `[FEAT] run API on ECS Fargate behind internal ALB with autoscaling`.
 
 ### Task 4 (A4): Edge — S3 web, CloudFront, API Gateway, Cognito, WAF
@@ -195,8 +209,8 @@ Quyết định cố định:
 ## Phase 2 — Pipeline dữ liệu và ML trên SageMaker
 
 **Phối hợp:**
-- Phase này cần **B4** (bảng `forecasts`). B4 phải thêm `load_weekly --forecasts-csv PATH`, nhận đúng schema output của `ml.predict` (`monitoring_location_id, last_observation_date, forecast_date, indicator, last_target_value, predicted_value`).
-- Phase này cần **B3** (alerts). Task 9 ghi `alerts.json` bằng service của B3.
+- Phase này cần **B4** (bảng `forecasts`). B4 phải cung cấp `write_forecasts(conn, forecasts_df) -> int`, nhận đúng schema output của `ml.predict` (`monitoring_location_id, last_observation_date, forecast_date, indicator, last_target_value, predicted_value`); xem Task 9.
+- Phase này cần **B3** (alerts). B3 phải cung cấp `compute_alerts(conn) -> list[dict]`; Task 9 dùng nó để ghi `alerts.json`.
 - Code trong `ml/sagemaker/` là adapter; **không sửa `ml/forecasting.py`**. Báo ML teammate trước khi merge.
 
 ### Task 5 (A5): Entry point training
@@ -210,10 +224,13 @@ Quyết định cố định:
   - đọc `data_dir / "weekly.csv"`;
   - gọi `train_and_evaluate(output_dir=model_dir)` (ghi `codmn_weekly.joblib` + `metrics.json` vào `model_dir`);
   - copy `metrics.json` sang `output_dir`;
-  - in các dòng `metric validation_mae=<x>`, `metric test_mae=<x>`, `metric persistence_mae=<x>` (để SageMaker metric definitions bắt bằng regex `metric test_mae=([0-9.]+)`).
-- `main()` đọc env `SM_CHANNEL_TRAIN`, `SM_MODEL_DIR`, `SM_OUTPUT_DATA_DIR` và CLI `--indicator`, `--seed` (truyền qua `container_arguments`).
+  - in các dòng `metric validation_mae=<x>`, `metric test_mae=<x>`, `metric persistence_mae=<x>` (để SageMaker metric definitions bắt bằng regex `metric test_mae=([0-9.]+)`), trong đó:
+    - `validation_mae` = `result["validation"][result["selected_model"]]["mae"]`;
+    - `test_mae` = `result["test"]["selected_model_where_persistence_available"]["mae"]`;
+    - `persistence_mae` = `result["test"]["persistence_baseline"]["mae"]`.
+- `main()` dùng đường dẫn mặc định `/opt/ml/input/data/train`, `/opt/ml/model`, `/opt/ml/output/data`. Chỉ ghi đè nếu có env `SM_CHANNEL_TRAIN`, `SM_MODEL_DIR`, `SM_OUTPUT_DATA_DIR`: các biến `SM_*` do sagemaker-training-toolkit đặt, mà image BYOC `python:3.11-slim` **không có** toolkit này. Đọc thêm CLI `--indicator`, `--seed` (truyền qua `container_arguments`).
 
-- [ ] **Step 1: Test.** Ghi một `weekly.csv` tổng hợp đủ ≥ 10 tuần cho 3 site (dùng `tests/backend/sample_data.py::write_csv` + sinh thêm dòng).
+- [ ] **Step 1: Test.** Ghi một `weekly.csv` tổng hợp **≥ 14 tuần liên tiếp** cho 3 site (dùng `tests/backend/sample_data.py::write_csv` + sinh thêm dòng). `split_chronologically` cần ≥ 10 ngày dự báo khác nhau; N tuần chỉ cho N − 1 ngày dự báo.
 
 ```python
 def test_run_training_writes_model_and_metrics(tmp_path, capsys):
@@ -247,7 +264,7 @@ def test_run_training_writes_model_and_metrics(tmp_path, capsys):
   - sai số cột → `400` với body lỗi theo envelope của repo.
 - `app = create_app(Path(os.environ.get("SM_MODEL_DIR", "/opt/ml/model")))`, khởi tạo lười trong lifespan để import không cần file model.
 
-- [ ] **Step 1: Test.** Dùng artifact giả: `{"model": DummyRegressor(constant=3.0).fit(X, y), "fallback_model": None, "prediction_strategy": "direct", "indicator": "CODMn", "feature_columns": feature_columns()}` dump vào `tmp_path/codmn_weekly.joblib`.
+- [ ] **Step 1: Test.** Dùng artifact giả: `{"model": DummyRegressor(strategy="constant", constant=3.0).fit(X, y), "fallback_model": None, "prediction_strategy": "direct", "indicator": "CODMn", "feature_columns": feature_columns()}` dump vào `tmp_path/codmn_weekly.joblib`.
 
 ```python
 def test_ping_ok(client): assert client.get("/ping").status_code == 200
@@ -320,16 +337,19 @@ def test_read_transform_output_keeps_dates(tmp_path): ...
 
 **Interfaces:**
 - Consumes:
-  - `run_etl(csv_path, db_path, impute=True)` (đã có);
-  - `--forecasts-csv` của B4;
-  - service alerts của B3.
-- Produces: `publish(csv_path: Path, forecasts_csv: Path | None, out_dir: Path) -> Path`:
-  - build `out_dir/waterdash.sqlite3`;
-  - chạy `PRAGMA integrity_check` (phải trả `ok`) và kiểm tra `sites`, `measurements` có > 0 dòng, sai thì `RuntimeError`;
-  - ghi `out_dir/alerts.json` (list rỗng nếu không có alert).
-- CLI `python -m backend.scripts.publish --csv ... --forecasts-csv ... --out ...`.
+  - `run_etl(csv_path, db_path, impute=True)` (đã có, `backend/scripts/load_weekly.py`; không có tham số forecasts);
+  - `read_transform_output(path) -> pd.DataFrame` (Task 7);
+  - **hợp đồng với B4** (chủ task B4 phải cung cấp): `write_forecasts(conn: sqlite3.Connection, forecasts: pd.DataFrame) -> int` trong `backend/scripts/load_weekly.py`, nhận DataFrame theo schema của `ml.predict`, trả số dòng đã ghi vào bảng `forecasts`;
+  - **hợp đồng với B3**: `compute_alerts(conn: sqlite3.Connection) -> list[dict]` trong `backend/app/services/alerts.py`, mỗi alert có `site_id`, `date`, `indicator`, `class`, `reason`.
+- Produces: `publish(csv_path: Path, transform_output: Path | None, out_dir: Path) -> Path`:
+  - `run_etl(csv_path, out_dir/"waterdash.sqlite3")`;
+  - nếu có `transform_output`: `read_transform_output` rồi `write_forecasts`;
+  - chạy `PRAGMA integrity_check`; bắt `sqlite3.DatabaseError` (file không phải SQLite sẽ ném lỗi này chứ không trả giá trị) và kết quả khác `ok`, đổi cả hai thành `RuntimeError`;
+  - kiểm tra `sites`, `measurements` có > 0 dòng, sai thì `RuntimeError`;
+  - ghi `out_dir/alerts.json` từ `compute_alerts` (list rỗng nếu không có alert).
+- CLI `python -m backend.scripts.publish --csv ... --transform-output ... --out ...` (`--transform-output` là file `transform_input.csv.out` của Batch Transform).
 
-- [ ] **Step 1: Test.** Dùng `tests/backend/sample_data.py`. `test_publish_builds_db_and_alerts`, `test_publish_rejects_corrupt_db` (monkeypatch `run_etl` để ghi file rác vào đường dẫn DB → `RuntimeError`).
+- [ ] **Step 1: Test.** Dùng `tests/backend/sample_data.py`. `test_publish_builds_db_and_alerts`, `test_publish_loads_forecasts_from_transform_output` (file transform output tự viết 2 dòng → bảng `forecasts` có 2 dòng), `test_publish_rejects_corrupt_db` (monkeypatch `run_etl` để ghi file rác vào đường dẫn DB → `RuntimeError`, không phải `sqlite3.DatabaseError`).
 - [ ] **Step 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5: Commit** `[FEAT] add publish step that validates the SQLite artifact`.
 
@@ -340,20 +360,21 @@ def test_read_transform_output_keeps_dates(tmp_path): ...
 - Create (Terraform): `deploy/aws/terraform/modules/ml_pipeline/` (SageMaker execution role, Model Package Group `waterdash-codmn-weekly`)
 
 **Interfaces — Produces:**
-- `build_pipeline(session, role_arn: str, image_uri: str, data_bucket: str, ml_bucket: str) -> Pipeline`, tên `waterdash-weekly`.
+- `build_pipeline(session, role_arn: str, image_uri: str, data_bucket: str, ml_bucket: str, register: bool = True) -> Pipeline`, tên `waterdash-weekly`.
 - Tham số: `InputCsvUri`, `Indicator` (mặc định `CODMn`), `InstanceType` (mặc định `ml.m5.large`).
 - Các step theo thứ tự:
   1. `BuildFeatures` (Processing, image `ml`) → `transform_input.csv`.
-  2. `Train`: `Estimator(image_uri, container_entry_point=["python","-m","ml.sagemaker.train_entry"], container_arguments=["--indicator", Indicator])`, metric definitions `validation_mae|test_mae|persistence_mae`, `use_spot_instances=True`, `max_wait=3600`.
+  2. `Train`: `Estimator(image_uri, container_entry_point=["python","-m","ml.sagemaker.train_entry"], container_arguments=["--indicator", Indicator])`, metric definitions `validation_mae|test_mae|persistence_mae`, `use_spot_instances=True`, `max_run=1800`, `max_wait=3600` (SageMaker bắt buộc `max_wait ≥ max_run`; mặc định `max_run` là 86 400 s nên phải đặt rõ).
   3. `Evaluate` (Processing, `PropertyFile` tên `EvaluationReport` → `evaluation.json`).
-  4. `GateOnBaseline` (`ConditionEquals(JsonGet(...,"forecast.beats_baseline"), True)`).
+  4. `GateOnBaseline`: `ConditionLessThan(left=JsonGet(EvaluationReport, "forecast.model_mae"), right=JsonGet(EvaluationReport, "forecast.persistence_mae"))`. So sánh trực tiếp hai số thực, không phụ thuộc cách JsonGet xử lý boolean; cùng logic với `beats_baseline`.
      - nhánh **if**:
-       - `RegisterModel` (model package group trên, `approval_status="Approved"`, `model_metrics` từ `evaluation.json`);
-       - `BatchForecast` (TransformStep, `ml.m5.large` ×1, `input_filter="$[5:]"`, `join_source="Input"`, `split_type="Line"`, `assemble_with="Line"`, `accept="text/csv"`);
-       - `Publish` (Processing, image `ml`, chạy `backend.scripts.publish`, output `s3://<data_bucket>/sqlite/staging/<ExecutionId>/`);
+       - `CreateModel`: `ModelStep(step_args=Model(image_uri, model_data=Train.properties.ModelArtifacts.S3ModelArtifacts).create(instance_type=InstanceType))`. **Bắt buộc**: TransformStep cần tên một SageMaker *Model*, còn `RegisterModel` chỉ tạo *model package*;
+       - `RegisterModel` (chỉ khi `register=True`; model package group trên, `approval_status="Approved"`, `model_metrics` từ `evaluation.json`);
+       - `BatchForecast` (TransformStep dùng `CreateModel.properties.ModelName`, `ml.m5.large` ×1, `content_type="text/csv"`, `split_type="Line"`, `assemble_with="Line"`, `accept="text/csv"`, `input_filter="$[5:]"`, `join_source="Input"`);
+       - `Publish` (Processing, image `ml`, chạy `backend.scripts.publish --transform-output ...`, output `s3://<data_bucket>/sqlite/staging/<ExecutionId>/`);
      - nhánh **else**: `FailStep("ModelBelowBaseline")`.
 - `main()`:
-  - `--local` thì dùng `LocalPipelineSession` (cần Docker);
+  - `--local` thì dùng `LocalPipelineSession` (cần Docker) và `register=False`: Local Mode chỉ hỗ trợ các step Processing, Training, Transform, Model (create), Condition, Fail; **không hỗ trợ đăng ký vào Model Registry**;
   - mặc định `pipeline.upsert(role_arn)`;
   - `--start` thì `pipeline.start()`.
 
@@ -361,7 +382,7 @@ def test_read_transform_output_keeps_dates(tmp_path): ...
 - [ ] **Step 2: Verify local.**
   - `py -m pip install -r deploy/aws/requirements.txt`
   - `python deploy/aws/sagemaker/pipeline.py --local --start`
-  - Mong đợi: mọi step `Succeeded`, có file `waterdash.sqlite3` trong output local.
+  - Mong đợi: mọi step (trừ `RegisterModel`, đã bỏ ở local) `Succeeded`, có file `waterdash.sqlite3` trong output local.
 - [ ] **Step 3: Verify AWS.**
   - `python deploy/aws/sagemaker/pipeline.py --start`.
   - Console SageMaker → Pipelines: DAG xanh.
@@ -392,10 +413,15 @@ def test_read_transform_output_keeps_dates(tmp_path): ...
      - `Executing` → quay lại `Wait`;
      - `Succeeded` → `PromoteDb`;
      - khác → `NotifyOps` rồi `Fail`.
-  4. `PromoteDb` (`aws-sdk:s3:copyObject` staging → `sqlite/current/waterdash.sqlite3`)
-  5. `RedeployApi` (`aws-sdk:ecs:updateService`, `ForceNewDeployment=true`)
-  6. `NotifyAlerts` (Lambda đọc `alerts.json` → SNS `alerts`)
-  7. Mọi state có `Catch` → `NotifyOps`.
+  4. `RecordCurrentVersion` (`aws-sdk:s3:headObject` trên `sqlite/current/waterdash.sqlite3`, lưu `VersionId` vào `$.previousDbVersion`)
+  5. `PromoteDb` (`aws-sdk:s3:copyObject` staging → `sqlite/current/waterdash.sqlite3`)
+  6. `RedeployApi` (`aws-sdk:ecs:updateService`, `ForceNewDeployment=true`)
+  7. vòng `Wait 30s` → `DescribeServices` → `Choice` theo `rolloutState` của deployment `PRIMARY`:
+     - `IN_PROGRESS` → quay lại `Wait` (tối đa 20 vòng);
+     - `COMPLETED` → `NotifyAlerts`;
+     - `FAILED` → `RestorePreviousDb` (`copyObject` với `CopySource` `...?versionId=$.previousDbVersion`) → `RedeployApi` lần nữa → `NotifyOps` → `Fail`.
+  8. `NotifyAlerts` (Lambda đọc `alerts.json` → SNS `alerts`)
+  9. Mọi state có `Catch` → `NotifyOps`.
 - **Scheduler:** `cron(0 2 ? * MON *)`, timezone `Asia/Ho_Chi_Minh`.
 
 - [ ] **Step 1: Test** (dùng fake `s3_client` tự viết, không thêm `moto`): `test_skips_when_md5_matches`, `test_rejects_checksum_mismatch`, `test_format_alert_message_none_when_empty`, `test_format_alert_message_mentions_site_and_indicator`.
@@ -404,6 +430,7 @@ def test_read_transform_output_keeps_dates(tmp_path): ...
 - [ ] **Step 6: Verify.**
   - `aws stepfunctions start-execution --state-machine-arn ...` → `SUCCEEDED`.
   - ECS có deployment mới.
+  - Thử nhánh lỗi: sửa tạm `staging` thành file rác rồi chạy từ `PromoteDb` (dùng input có sẵn `previousDbVersion`). Mong đợi: execution `FAILED`, `sqlite/current/` trở về version cũ, `curl health` → `200`, nhận email `ops`.
   - Nhận email alert (nếu có).
   - Ảnh chụp graph execution để đưa vào báo cáo.
 - [ ] **Step 7: Commit** `[FEAT] orchestrate weekly refresh with Step Functions and EventBridge Scheduler`.
@@ -430,14 +457,18 @@ Quyết định cố định:
   - p95 > 1 s;
   - `RunningTaskCount < 2`;
   - `ExecutionsFailed ≥ 1`.
-- **Tracing:** X-Ray bật cho API Gateway, Lambda, Step Functions.
+- **Tracing:** X-Ray bật cho Lambda và Step Functions. HTTP API không hỗ trợ X-Ray; dùng access log của API Gateway.
 - **Audit:** CloudTrail trail (management events) → bucket `logs`.
 - **Log retention:** 14 ngày.
 - **Chi phí:** AWS Budgets theo Global Constraints; Cost allocation tag `Project`.
 
 - [ ] **Step 1:** Implement, `apply`.
 - [ ] **Step 2: Verify.** `aws cloudwatch set-alarm-state --alarm-name <5xx> --state-value ALARM --state-reason test` → nhận email ops.
-- [ ] **Step 3: Verify Review Focus #5.** Ghi checklist teardown vào `cost.md` và chạy thử một lần: scale ECS về 0, xoá Kinesis/endpoint, `terraform destroy` env dev. Mong đợi: Budget forecast giảm.
+- [ ] **Step 3: Verify Review Focus #5.** Chạy thử checklist teardown trong `cost.md` một lần: `terraform apply -var enable_compute=false` (env dev, và env `dr` nếu đã dựng), rồi `aws sagemaker list-endpoints` rỗng. Mong đợi:
+  - không còn ALB, NAT, Kinesis stream, Web ACL ở `us-east-1`;
+  - S3, ECR, Cognito còn nguyên;
+  - `apply -var enable_compute=true` dựng lại được và `curl health` → `200`;
+  - Budget forecast giảm.
 - [ ] **Step 4: Commit** `[FEAT] add CloudWatch dashboard, alarms, tracing, CloudTrail and budgets`.
 
 ### Task 13 (A13): Hardening bảo mật
@@ -478,6 +509,8 @@ Quyết định cố định (chi tiết và lý do ở [`backup-dr.md`](backup-
   - `data`, `ml`: noncurrent version → Glacier Instant Retrieval sau 30 ngày, xoá sau 180 ngày;
   - `logs`: → Glacier sau 30 ngày, xoá sau 365 ngày.
 - **CRR:** `data` (prefix `raw/`, `sqlite/current/`) và `ml` (toàn bộ) sang bucket ở `ap-southeast-2`, có KMS key riêng ở region DR.
+  CRR **chỉ sao chép object ghi sau khi bật rule**. Object đã seed ở Task 2 phải được sao chép bằng **S3 Batch Replication**
+  (một job lúc tạo rule) hoặc upload lại.
 - **AWS Backup:**
   - vault `waterdash-dev-vault`, **Vault Lock chế độ governance** (không dùng compliance: không xoá được, gây tốn tiền sau khi kết thúc môn);
   - plan `daily`: 02:00 ICT, giữ 35 ngày, copy sang vault ở `ap-southeast-2` giữ 35 ngày;
@@ -486,7 +519,7 @@ Quyết định cố định (chi tiết và lý do ở [`backup-dr.md`](backup-
 - **ECR:** replication rule sang `ap-southeast-2`.
 - **Terraform state:** bucket versioning (Task 2) + CRR.
 
-- [ ] **Step 1:** Implement, `apply`.
+- [ ] **Step 1:** Implement, `apply`. Chạy S3 Batch Replication cho object có sẵn (hoặc upload lại `raw/weekly/weekly.csv` và `sqlite/current/waterdash.sqlite3`).
 - [ ] **Step 2: Verify.**
   - `aws backup start-backup-job` thủ công cho bucket `data` → `COMPLETED`.
   - `aws s3api head-object` ở bucket DR có `ReplicationStatus=REPLICA`.
@@ -518,7 +551,10 @@ Quyết định cố định (chi tiết và lý do ở [`backup-dr.md`](backup-
   - topic `waterdash/sites/{site_id}/weekly`;
   - payload `{"site_id","date","values":{"CODMn":…, "NH4N":…, "DO":…, "pH":…}, "replayed": true}`;
   - `multiplier > 1` nhân bản site với id `"{site_id}-v{k}"` (k = 1..multiplier-1) để kiểm thử tải.
-- CLI: `--weeks-per-second`, `--multiplier`, `--endpoint`, `--cert`, `--key`, `--ca`.
+- CLI: `--weeks-per-second`, `--multiplier`, `--target iot|kinesis` (mặc định `iot`), `--connections` (mặc định `ceil(rate/100)`), `--endpoint`, `--cert`, `--key`, `--ca`, `--stream-name`.
+  - `--target iot`: mở `--connections` kết nối MQTT với client ID `waterdash-replay-{i}`, mỗi kết nối **≤ 100 publish/giây** (hard limit của IoT Core), chia message vòng tròn.
+  - `--target kinesis`: dùng `boto3` `PutRecords` (≤ 500 bản ghi mỗi lần gọi), partition key `site_id`. Dùng cho kiểm thử tải.
+- `plan_connections(rate_per_second: float, per_connection_limit: int = 100) -> int` = `ceil(rate / limit)`, tối thiểu 1.
 - `classify_reading(payload: dict) -> dict`:
   - với mỗi chỉ số, trả `quality_flag` qua `INDICATORS[code].quality_flag(value)` và `exceeds_class_iii: bool` theo `class_limits[2]` (DO: thấp hơn là xấu; pH: ngoài 6–9);
   - khi B1 merge thì thay bằng hàm phân lớp của B1.
@@ -532,10 +568,10 @@ Quyết định cố định (chi tiết và lý do ở [`backup-dr.md`](backup-
   - Lambda event source batch 100, `parallelization_factor` 2, `bisect_on_function_error`, DLQ SQS;
   - Firehose (nguồn Kinesis) → `s3://<data_bucket>/raw/stream/!{timestamp:yyyy/MM/dd}/` GZIP.
 
-- [ ] **Step 1: Test.** `test_build_messages_groups_four_indicators`, `test_multiplier_clones_sites`, `test_classify_flags_low_do_as_exceeding_class_iii`, `test_classify_ph_outside_6_9`.
+- [ ] **Step 1: Test.** `test_build_messages_groups_four_indicators`, `test_multiplier_clones_sites`, `test_plan_connections_respects_100_per_second` (`plan_connections(745) == 8`, `plan_connections(50) == 1`), `test_classify_flags_low_do_as_exceeding_class_iii`, `test_classify_ph_outside_6_9`.
 - [ ] **Step 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5:** `apply`. Tạo cert thiết bị bằng `aws iot create-keys-and-certificate --set-as-active`, lưu ngoài repo.
-- [ ] **Step 6: Verify.** `python deploy/aws/streaming/replay_producer.py --weeks-per-second 5 --multiplier 1`. Mong đợi:
+- [ ] **Step 6: Verify.** `python deploy/aws/streaming/replay_producer.py --target iot --weeks-per-second 0.5 --multiplier 1` (≈ 75 msg/s, 1 kết nối). Mong đợi:
   - DynamoDB có 149 item;
   - `GET /api/v1/live/sites` → `200`;
   - S3 `raw/stream/` có object;
@@ -568,12 +604,17 @@ Ba named query: số site báo cáo theo năm; trung bình CODMn theo năm; số
 - `/api/v1/dataset` ×1
 - `/api/v1/imputation` ×1
 
+- [ ] **Step 0: Chuẩn bị.** Trong thời gian test:
+  - đặt rule rate-based của WAF sang chế độ `Count` (hoặc thêm IP máy chạy Locust vào IP-set được miễn); nếu không, 1000 req/5 phút/IP (~3.3 rps) sẽ chặn Locust;
+  - nâng throttling HTTP API qua biến Terraform (ví dụ rate 500, burst 1000) và **ghi rõ mức throttle đã test** trong `scaling-evidence.md`;
+  - test xong thì trả cả hai về giá trị cũ.
 - [ ] **Step 1: API scale.** Chạy `locust -f deploy/aws/loadtest/locustfile.py --headless -u 50 -r 5 -t 10m --host https://<cloudfront_domain>`, rồi `-u 300`, rồi `-u 1000`.
   - Ghi lại: p50/p95, lỗi, `RunningTaskCount` (2 → N), CloudFront cache hit.
   - Chạy lại một lần với TTL `/api/*` = 0 để so sánh.
-- [ ] **Step 2: Streaming scale.** Lần lượt `--multiplier 1, 10, 100` (149 → 14 900 site ảo).
+- [ ] **Step 2: Streaming scale.** Dùng `--target kinesis --weeks-per-second 5`, lần lượt `--multiplier 1, 10, 100`. Lưu lượng là 745 / 7 450 / 74 500 bản ghi/giây; số shard cần là `ceil(lưu lượng / 1000)` = 1 / 8 / 75.
   - Với 1 shard, ghi `WriteProvisionedThroughputExceeded` và `IteratorAge`.
-  - Tăng lên 4 shard (`aws kinesis update-shard-count`) hoặc chuyển on-demand, rồi đo lại.
+  - Tăng dần `aws kinesis update-shard-count --scaling-type UNIFORM_SCALING --target-shard-count` 2 → 4 → 8 (mỗi lần tối đa gấp đôi), hoặc chuyển on-demand, rồi đo lại.
+  - Multiplier 100 cần ~75 shard, vượt quy mô demo: chỉ chạy khi dùng on-demand, trong thời gian ngắn.
 - [ ] **Step 3: Chịu lỗi.** `aws ecs stop-task` một task giữa lúc tải → không có lỗi 5xx kéo dài quá thời gian health check. Ghi kết quả.
 - [ ] **Step 4:** Điền `scaling-evidence.md`: bảng tải ↔ latency ↔ số task ↔ chi phí, kèm ảnh dashboard.
 - [ ] **Step 5: Commit** `[DOCS] record load-test and scaling evidence`.

@@ -52,9 +52,11 @@ Dockerfile `deploy/docker/Dockerfile` có hai target dùng chung stage `base`
 
 Quy ước container của SageMaker mà image `ml` tuân theo:
 
-- **Training:** dữ liệu ở `/opt/ml/input/data/train/` (env `SM_CHANNEL_TRAIN`). Model ghi vào `/opt/ml/model/`
-  (`SM_MODEL_DIR`); SageMaker tự nén thành `model.tar.gz` lên S3. Lệnh chạy đặt qua
-  `container_entry_point=["python","-m","ml.sagemaker.train_entry"]`.
+- **Training:** dữ liệu ở `/opt/ml/input/data/train/`. Model ghi vào `/opt/ml/model/`; SageMaker tự nén
+  thành `model.tar.gz` lên S3. Lệnh chạy đặt qua `container_entry_point=["python","-m","ml.sagemaker.train_entry"]`.
+  Các biến `SM_CHANNEL_TRAIN`, `SM_MODEL_DIR` chỉ có khi image cài sagemaker-training-toolkit. Image BYOC của
+  repo không cài toolkit này, nên code dùng thẳng các đường dẫn `/opt/ml/...` làm mặc định.
+- **Spot:** `use_spot_instances=True` kèm `max_run=1800`, `max_wait=3600`. SageMaker bắt buộc `max_wait ≥ max_run`.
 - **Inference:** SageMaker chạy `docker run <image> serve`. Container phải trả lời `GET /ping` và
   `POST /invocations` ở cổng **8080**. Model được giải nén vào `/opt/ml/model/`.
 - **Processing:** input/output ở `/opt/ml/processing/...`; SageMaker tự đồng bộ với S3.
@@ -67,8 +69,9 @@ flowchart LR
   I --> T["Train<br/>Training job (Spot)"]
   T --> E["Evaluate<br/>Processing"]
   E --> G{"GateOnBaseline"}
-  G -- "beats_baseline = true" --> R["RegisterModel<br/>Model Registry"]
-  R --> B["BatchForecast<br/>Batch Transform"]
+  G -- "model_mae < persistence_mae" --> M["CreateModel<br/>ModelStep"]
+  M --> R["RegisterModel<br/>Model Registry"]
+  M --> B["BatchForecast<br/>Batch Transform"]
   F --> B
   B --> P["Publish<br/>Processing"]
   I --> P
@@ -81,10 +84,11 @@ flowchart LR
 | `BuildFeatures` | Processing, image `ml` | `ml.sagemaker.forecast_io` (`build_latest_features`, `write_transform_input`) | `weekly.csv` | `transform_input.csv`: không header, 5 cột định danh + `feature_columns()` |
 | `Train` | Training, image `ml`, `ml.m5.large`, Spot | `ml.sagemaker.train_entry` (bọc `train_and_evaluate`) | `weekly.csv` | `model.tar.gz` (`codmn_weekly.joblib`, `metrics.json`) |
 | `Evaluate` | Processing | `ml.sagemaker.evaluate` | `model.tar.gz` | `evaluation.json` (`PropertyFile`) |
-| `GateOnBaseline` | Condition | — | `forecast.beats_baseline` | nhánh if/else |
-| `RegisterModel` | ModelStep | — | model + `evaluation.json` | Model package trong group `waterdash-codmn-weekly`, trạng thái `Approved` |
-| `BatchForecast` | Transform, 1 × `ml.m5.large` | `ml.sagemaker.serve` | `transform_input.csv` | `transform_input.csv.out` (mỗi dòng input + cột dự báo) |
-| `Publish` | Processing | `backend.scripts.publish` | `weekly.csv` + output transform (qua `read_transform_output`) | `waterdash.sqlite3` (đã `integrity_check`) + `alerts.json` |
+| `GateOnBaseline` | Condition (`ConditionLessThan`) | — | `forecast.model_mae`, `forecast.persistence_mae` | nhánh if/else |
+| `CreateModel` | ModelStep (`model.create()`) | — | image + `model.tar.gz` | SageMaker Model, cần cho Batch Transform |
+| `RegisterModel` | ModelStep (`model.register()`) | — | model + `evaluation.json` | Model package trong group `waterdash-codmn-weekly`, trạng thái `Approved` |
+| `BatchForecast` | Transform, 1 × `ml.m5.large`, `content_type="text/csv"` | `ml.sagemaker.serve` | `transform_input.csv` | `transform_input.csv.out` (mỗi dòng input + cột dự báo) |
+| `Publish` | Processing | `backend.scripts.publish --transform-output` (gọi `read_transform_output`, rồi `write_forecasts` của B4) | `weekly.csv` + `transform_input.csv.out` | `waterdash.sqlite3` (đã `integrity_check`) + `alerts.json` |
 
 Tham số pipeline: `InputCsvUri`, `Indicator` (mặc định `CODMn`; đổi sang `NH4N`/`DO`/`pH` khi làm M3),
 `InstanceType` (mặc định `ml.m5.large`).
@@ -110,7 +114,8 @@ Nhờ vậy metric hiện trong console Training job và CloudWatch, so sánh đ
 
 - `model_mae = test.selected_model_where_persistence_available.mae`
 - `persistence_mae = test.persistence_baseline.mae`
-- `beats_baseline = model_mae < persistence_mae` (bằng nhau thì **không** qua)
+- `beats_baseline = model_mae < persistence_mae` (bằng nhau thì **không** qua). Step `GateOnBaseline` dùng
+  `ConditionLessThan(model_mae, persistence_mae)`, cùng logic với `beats_baseline`; còn `beats_baseline` được ghi vào báo cáo.
 
 Chỉ model thắng baseline mới được đăng ký và dùng để dự báo. Đây là câu trả lời có số liệu cho câu hỏi
 "model có tốt hơn cách đơn giản nhất không?" (ROADMAP M1).
@@ -156,7 +161,8 @@ khi ML teammate quyết định.
    - `docker run waterdash-ml python -m ml.sagemaker.train_entry ...`
    - `docker run -p 8080:8080 waterdash-ml serve`
 3. `python deploy/aws/sagemaker/pipeline.py --local --start`: **SageMaker Local Mode** (`LocalPipelineSession`)
-   chạy toàn bộ DAG bằng Docker trên máy. Lỗi cấu hình lộ ra trước khi lên AWS.
+   chạy DAG bằng Docker trên máy, nên lỗi cấu hình lộ ra trước khi lên AWS. Local Mode không hỗ trợ đăng ký vào
+   Model Registry, nên bản local bỏ step `RegisterModel` (`register=False`).
 4. Cuối cùng mới chạy trên AWS.
 
 ## 7. Chi phí ML (ước tính, ap-southeast-1)

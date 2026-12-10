@@ -176,7 +176,7 @@ flowchart LR
 | Dữ liệu người dùng | **DynamoDB** (`subscriptions`, `latest`) | Danh sách đăng ký nhận alert. Giá trị mới nhất từ stream | Serverless, on-demand, có PITR | 2/5 |
 | Streaming | **IoT Core** → **Kinesis Data Streams** → **Lambda** → **DynamoDB**; **Data Firehose** → S3 | Phát lại (replay) dữ liệu lịch sử như cảm biến thời gian thực | Minh hoạ scale theo shard/partition. **Luôn ghi rõ là replay** | 5 |
 | Analytics | **Glue Data Catalog** + **Athena** | SQL trên `raw/weekly` và `raw/stream` | Truy vấn ad-hoc, trả tiền theo dữ liệu quét | 5 |
-| Giám sát | **CloudWatch** (Logs, Metrics, Alarms, Dashboard, Container Insights), **X-Ray** | Quan sát toàn hệ thống, tracing API GW → Lambda → Step Functions | Bằng chứng scale/HA cho báo cáo | 3 |
+| Giám sát | **CloudWatch** (Logs, Metrics, Alarms, Dashboard, Container Insights), **X-Ray** | Quan sát toàn hệ thống. Tracing X-Ray cho Lambda và Step Functions (HTTP API không hỗ trợ X-Ray; dùng access log) | Bằng chứng scale/HA cho báo cáo | 3 |
 | Audit/Bảo mật | **CloudTrail**, **GuardDuty**, **IAM Access Analyzer** | Ghi lại mọi API call, phát hiện bất thường, kiểm tra quyền public | Thực hành bảo mật chuẩn | 3 |
 | Chi phí | **AWS Budgets**, cost allocation tags | Cảnh báo khi vượt ngân sách | Tài khoản sinh viên | 3 |
 | CI/CD | **GitHub Actions** + **IAM OIDC** | Lint/test trên PR. Build → ECR → Terraform → deploy trên `main` | Không lưu access key dài hạn | 3 |
@@ -229,7 +229,7 @@ flowchart TB
     D1["BuildFeatures (Processing)"] --> D2["Train (Training job, Spot)"]
     D2 --> D3["Evaluate (Processing) → evaluation.json"]
     D3 --> D4{"GateOnBaseline:<br/>MAE model < MAE persistence?"}
-    D4 -- có --> D5["RegisterModel (Model Registry)"]
+    D4 -- có --> D5["CreateModel + RegisterModel (Model Registry)"]
     D5 --> D6["BatchForecast (Batch Transform)"]
     D6 --> D7["Publish (Processing): ETL + imputation + forecasts<br/>→ integrity_check → sqlite/staging/&lt;id&gt;"]
     D4 -- không --> DF["FailStep ModelBelowBaseline"]
@@ -242,8 +242,12 @@ flowchart TB
 ```
 
 Nguyên tắc: **dữ liệu chỉ được promote khi mọi bước thành công**. Nếu model kém hơn baseline
-hoặc DB hỏng, dashboard giữ nguyên phiên bản trước. Mỗi phiên bản DB đều còn trong S3 (versioning),
-nên rollback chỉ là copy lại một version cũ.
+hoặc DB không qua `integrity_check`, dashboard giữ nguyên phiên bản trước. Mỗi phiên bản DB đều còn
+trong S3 (versioning), nên rollback chỉ là copy lại một version cũ.
+
+Trước khi promote, Step Functions ghi lại `VersionId` hiện tại. Sau khi redeploy, nó theo dõi `rolloutState`
+của ECS; nếu `FAILED` thì tự copy version cũ về `sqlite/current/` và deploy lại. Bước này cần thiết vì
+circuit breaker của ECS chỉ quay về task definition cũ, mà task definition cũ vẫn tải cùng key S3 (xem mục 8).
 
 ### 4.3 Streaming replay (nâng cao)
 
@@ -259,9 +263,15 @@ flowchart LR
   D --> LV["Lambda live-sites"] --> GW["API Gateway<br/>GET /api/v1/live/sites"]
 ```
 
-Bộ dữ liệu không có cảm biến thật. Producer **phát lại** dữ liệu lịch sử với tốc độ tăng tốc (ví dụ
-5 tuần/giây), và có thể nhân bản trạm (`--multiplier 100` → 14 900 trạm ảo) để kiểm thử tải.
-UI và báo cáo phải ghi rõ "dữ liệu phát lại".
+Bộ dữ liệu không có cảm biến thật. Producer **phát lại** dữ liệu lịch sử với tốc độ tăng tốc, và có
+thể nhân bản trạm (`--multiplier 100` → 14 900 trạm ảo) để kiểm thử tải. UI và báo cáo phải ghi rõ "dữ liệu phát lại".
+
+Lưu lượng = `số trạm × multiplier × tuần/giây` message/giây; ví dụ 149 × 1 × 5 = 745 msg/s.
+- **IoT Core giới hạn 100 publish/giây cho mỗi kết nối MQTT** (hard limit). Producer phải chia tải ra
+  `ceil(lưu lượng / 100)` kết nối (`--connections`, mỗi kết nối một client ID). Khi demo chức năng thì giữ
+  tốc độ thấp (0.5 tuần/giây ≈ 75 msg/s, 1 kết nối).
+- Để kiểm thử tải ở mức lớn, producer có chế độ `--target kinesis`, ghi thẳng vào Kinesis bằng `PutRecords`
+  (bỏ qua IoT Core). Như vậy đo đúng khả năng scale của Kinesis/Lambda/DynamoDB.
 
 ## 5. Mạng
 
@@ -298,7 +308,7 @@ Security group:
 | Lớp | Biện pháp |
 |---|---|
 | Edge | WAF managed rules + rate limit. Chỉ HTTPS (TLS 1.2+). S3 web chỉ đọc được qua CloudFront OAC |
-| Danh tính | Cognito: tắt self sign-up, password policy, (tuỳ chọn) MFA. API Gateway kiểm JWT (`iss`, `aud`, `exp`) |
+| Danh tính | Cognito: tắt self sign-up, password policy, (tuỳ chọn) MFA. API Gateway kiểm JWT (`iss`, `exp`, và `aud` hoặc `client_id`: access token của Cognito mang `client_id`) |
 | Ứng dụng | API chỉ có `GET`. SQLite mở chỉ đọc. SQL tham số hoá (sẵn có). Error envelope không lộ stack trace |
 | Mạng | ALB nội bộ, SG theo chuỗi, S3 qua gateway endpoint |
 | Dữ liệu | SSE-KMS (CMK `alias/waterdash`), Block Public Access, bucket policy bắt buộc TLS (`aws:SecureTransport`) |
@@ -317,7 +327,8 @@ Security group:
 | SQLite | Mỗi task một bản copy chỉ đọc, nhân bản vô hạn | Ghi chỉ xảy ra ở pipeline (offline) | — |
 | SageMaker | Instance count/type là tham số pipeline. Training dùng Spot | Dữ liệu nhỏ, 1 × `ml.m5.large` là đủ | Thời gian chạy từng step trong Pipeline |
 | Step Functions | Serverless | — | — |
-| Kinesis | Shard: 1 MB/s hoặc 1000 bản ghi/s mỗi shard ghi vào. Partition key `site_id` | Hot partition nếu key lệch | `WriteProvisionedThroughputExceeded` với 1 shard → tăng 4 shard → hết |
+| IoT Core | Thêm kết nối MQTT | **100 publish/s mỗi kết nối** (hard limit) | Producer chia `--connections`. Tải lớn thì ghi thẳng Kinesis |
+| Kinesis | Shard: 1 MB/s hoặc 1000 bản ghi/s mỗi shard ghi vào. Số shard cần = `ceil(trạm × multiplier × tuần/giây / 1000)`. Partition key `site_id` | Hot partition nếu key lệch. `update-shard-count` mỗi lần tối đa gấp đôi | `WriteProvisionedThroughputExceeded` với 1 shard → tăng dần 1 → 2 → 4 → 8 (hoặc on-demand) → hết |
 | Lambda consumer | Concurrency = shard × `parallelization_factor` | Reserved concurrency nếu cần | `IteratorAge` về ~0 sau khi tăng shard |
 | DynamoDB | On-demand | Partition nóng | `ThrottledRequests` = 0 |
 
@@ -326,7 +337,10 @@ Kịch bản đo và mẫu bảng kết quả: Task 18 trong [`deployment-plan.m
 ## 8. Sẵn sàng cao và chịu lỗi
 
 - ECS: tối thiểu 2 task ở 2 AZ. ALB health check `/api/v1/health` loại task lỗi. ECS tự thay task chết.
-- Deploy rolling với **circuit breaker + rollback**: image hoặc DB lỗi thì tự quay về bản trước.
+- Deploy rolling với **circuit breaker + rollback**: image lỗi thì tự quay về task definition trước. Task cũ
+  vẫn phục vụ cho tới khi task mới khoẻ (`minimumHealthyPercent=100`).
+- **DB lỗi** không được circuit breaker xử lý (cùng key S3). Task mới có `/health` = `503`, rollout `FAILED`, và
+  Step Functions khôi phục version DB trước (mục 4.2).
 - CloudFront cache giúp dashboard vẫn trả dữ liệu trong thời gian ngắn khi backend gặp sự cố.
 - Pipeline lỗi không ảnh hưởng dashboard đang chạy (xem 4.2).
 - Streaming: Lambda `bisect_on_function_error`, DLQ SQS cho bản ghi lỗi. Kinesis giữ dữ liệu 24 giờ để xử lý lại.
@@ -342,7 +356,7 @@ Kịch bản đo và mẫu bảng kết quả: Task 18 trong [`deployment-plan.m
   - task < 2;
   - Step Functions fail;
   - Budget.
-- **Tracing:** X-Ray qua API Gateway → Lambda → Step Functions.
+- **Tracing:** X-Ray cho Lambda và Step Functions. API Gateway **HTTP API không hỗ trợ X-Ray** (chỉ REST API có), nên phía API dựa vào access log của API Gateway và log/metric của ALB, ECS.
 - **ML:** metric training (`validation_mae`, `test_mae`, `persistence_mae`) bắt từ log bằng metric definitions, lưu kèm từng version trong Model Registry.
 
 ## 10. Quyết định kiến trúc (ADR)

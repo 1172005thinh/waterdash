@@ -44,8 +44,9 @@ gần như bằng 0 với lưu lượng của bài tập lớn.
 Gợi ý:
 
 - Giữ lại các tài nguyên rẻ và tạo lâu: state bucket, S3 data/ml, ECR, Cognito, KMS.
-- Xoá các tài nguyên tính theo giờ bằng `terraform destroy` cho các module compute, hoặc toàn bộ env `dev`.
-  Pipeline sẽ dựng lại SQLite khi bật lại.
+- Tắt các tài nguyên tính theo giờ bằng `terraform apply -var enable_compute=false` (biến định nghĩa ở Task 2).
+  Không `terraform destroy` toàn bộ env giữa các buổi: lệnh này sẽ xoá luôn S3/ECR/Cognito, hoặc fail vì bucket,
+  ECR, vault backup còn dữ liệu.
 - Training dùng **Spot** (`use_spot_instances=True`). Có thể chạy một task Fargate trên **Fargate Spot**.
 - Tài khoản mới có credit Free Tier; tài khoản AWS Academy có credit riêng và giới hạn service. Kiểm tra số dư trước mỗi phase.
 
@@ -55,15 +56,17 @@ Gợi ý:
 2. **Cost allocation tag** `Project=waterdash` để lọc trong Cost Explorer.
 3. Kiểm tra Cost Explorer sau mỗi buổi làm việc.
 
-## 4. Checklist tắt tài nguyên sau mỗi buổi demo
+## 4. Checklist tắt tài nguyên sau mỗi buổi làm việc / demo
 
 ```powershell
-aws ecs update-service --cluster <ecs_cluster_name> --service <ecs_service_name> --desired-count 0
-aws kinesis delete-stream --stream-name waterdash-dev-readings
-aws sagemaker list-endpoints
-terraform -chdir=deploy/aws/terraform/envs/dev destroy
+terraform -chdir=deploy/aws/terraform/envs/dev apply -var enable_compute=false
+aws sagemaker list-endpoints --region ap-southeast-1
+aws wafv2 list-web-acls --scope CLOUDFRONT --region us-east-1
 ```
 
-- Lệnh 1 chỉ dừng task. ALB, IP và WAF vẫn tính tiền; muốn hết phí theo giờ phải `destroy`.
-- Lệnh 3 phải trả về danh sách rỗng. Nếu có endpoint, xoá bằng `aws sagemaker delete-endpoint`.
-- Sau khi `destroy`, kiểm tra trong console không còn: NAT Gateway, Elastic IP chưa gắn, Kinesis stream, SageMaker endpoint, ALB.
+- Lệnh 1 xoá ALB, ECS service, public IP, VPC Link/HTTP API, NAT (nếu có), Kinesis và WAF Web ACL. S3, ECR, Cognito, KMS, DynamoDB giữ nguyên.
+- Nếu đã dựng env `dr`, chạy lệnh 1 cho `envs/dr` nữa.
+- Lệnh 2 phải trả về danh sách rỗng. Nếu có endpoint, xoá bằng `aws sagemaker delete-endpoint`.
+- Lệnh 3 không còn Web ACL của waterdash. WAF cho CloudFront nằm ở `us-east-1`, nên dễ bị sót khi xem console ở Singapore.
+- Kiểm tra trong console không còn: NAT Gateway, Elastic IP chưa gắn, Kinesis stream, SageMaker endpoint, ALB.
+- Xoá hẳn mọi thứ khi kết thúc môn: theo [`backup-dr.md`](backup-dr.md) mục 6.

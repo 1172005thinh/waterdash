@@ -28,7 +28,7 @@ từ dữ liệu nguồn. Dữ liệu nguồn, dữ liệu người dùng và c�
 
 | Kịch bản | Phát hiện | Xử lý | Mất dữ liệu |
 |---|---|---|---|
-| Publish DB lỗi, dashboard sai | Alarm 5xx, health check fail, circuit breaker rollback | Copy version trước của `sqlite/current/…`, rồi `update-service --force-new-deployment` | Không |
+| Publish DB lỗi, dashboard sai | `/health` = 503 ở task mới, rollout `FAILED` (circuit breaker *không* đủ vì cùng key S3) | Step Functions tự copy version trước của `sqlite/current/…`, rồi `update-service --force-new-deployment` (làm tay: Bài 1) | Không |
 | Deploy image lỗi | Circuit breaker | Tự rollback về task definition trước | Không |
 | Một task hoặc một AZ chết | ALB health check | ECS tự thay task; task ở AZ còn lại vẫn phục vụ | Không |
 | Xoá nhầm object S3 | CloudTrail | Xoá "delete marker" hoặc copy version cũ | Không |
@@ -45,7 +45,8 @@ từ dữ liệu nguồn. Dữ liệu nguồn, dữ liệu người dùng và c�
   - `data`, `ml`: noncurrent version chuyển Glacier Instant Retrieval sau 30 ngày, xoá sau 180 ngày;
   - `logs`: chuyển Glacier sau 30 ngày, xoá sau 365 ngày;
   - `sqlite/staging/`: xoá sau 14 ngày.
-- **Cross-Region Replication (CRR)** sang `ap-southeast-2`:
+- **Cross-Region Replication (CRR)** sang `ap-southeast-2` (CRR chỉ sao chép object mới; object có trước khi
+  bật rule cần **S3 Batch Replication** hoặc upload lại):
   - quy tắc cho `data` (prefix `raw/`, `sqlite/current/`), toàn bộ `ml`, và state bucket;
   - bucket đích dùng KMS key ở region DR;
   - (tuỳ chọn) Replication Time Control nếu cần SLA 15 phút, tốn thêm phí.
