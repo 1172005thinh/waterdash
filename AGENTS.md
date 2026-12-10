@@ -19,10 +19,11 @@ simple, explainable, demo-able solutions over enterprise machinery.
 
 | Path | Owner / purpose | Status |
 |------|-----------------|--------|
-| `data/` | Dataset notes. Raw files go in `data/raw/` (git-ignored) | `weekly.csv` from Figshare |
+| `data/` | Dataset notes. Raw CSV in `data/raw/`, SQLite DB `data/waterdash.sqlite3` (both git-ignored) | `weekly.csv` v2 from Figshare |
 | `ml/` | Forecasting pipeline (pandas + scikit-learn) | Done: CODMn 1-week forecast |
-| `tests/` | Unit tests (currently `unittest`, pytest-compatible) | ML tests exist |
-| `backend/` | FastAPI service for the dashboard | Planned |
+| `tests/` | pytest suite; backend tests in `tests/backend/` | ML + backend tests |
+| `backend/` | FastAPI service (`app/`) + scripts (download, ETL, OpenAPI export) | v1 read API done |
+| `docs/api/` | API contract for the frontend (`openapi.json`, README with examples) | Generated |
 | `web/` | Static frontend served by nginx | Planned |
 | `deploy/` | `docker-compose.yml`, nginx config, TLS | Planned |
 
@@ -43,27 +44,37 @@ Run from the repo root. Windows (PowerShell) shown; use `.venv/bin/python` on Li
 
 ```powershell
 py -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r ml\requirements.txt
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v   # run tests
-.\.venv\Scripts\python.exe -m ml.train                         # train + evaluate
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt   # backend + ml + test tools
+.\.venv\Scripts\python.exe -m backend.scripts.download_data   # data/raw/weekly.csv (md5 checked)
+.\.venv\Scripts\python.exe -m backend.scripts.load_weekly     # ETL -> data/waterdash.sqlite3
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --reload   # API at :8000, docs /api/docs
+.\.venv\Scripts\python.exe -m pytest -q                       # all tests (ml + backend)
+.\.venv\Scripts\python.exe -m ruff check backend tests/backend
+.\.venv\Scripts\python.exe -m backend.scripts.export_openapi  # refresh docs/api/openapi.json
+.\.venv\Scripts\python.exe -m ml.train                         # train + evaluate (ML teammate)
 .\.venv\Scripts\python.exe -m ml.predict                       # next-week forecasts
 ```
 
-Backend commands (once `backend/` exists; keep this section updated):
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
-.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --reload
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m ruff check .
-```
+Re-run `export_openapi` whenever an endpoint or schema changes, and commit the result.
 
 If a command here is wrong or missing, fix this file in the same change.
 
 ## Domain facts agents must not get wrong
 
 - Dataset: China water-quality dataset, Figshare DOI `10.6084/m9.figshare.22584742.v2`,
-  **CC BY 4.0** — keep attribution in UI and docs.
+  file `weekly.csv` (md5 `e5359de0f0ba74b9e684b74205b6ad97`, identical to v4 `weekly_land.csv`).
+  **The Figshare record states no license** (checked 2026-12-10) — always show the
+  citation and confirm the license before a public launch.
+- Weekly data: **149 CNEMC sites, 2007-10-29 → 2018-12-24**. The dashboard's "current
+  week" is `data_end` from `GET /api/v1/dataset`, never today's date.
+- No province/basin column exists anywhere (site names are free-text pinyin);
+  "area" means a map bounding box.
+- Gaps: 125 of 583 weeks have no data at any site (longest 2016-05-16 → 2016-12-19 and
+  2017-02-20 → 2017-07-17). Within a reported week the 4 indicators are ~99% complete.
+- Cleaning (`backend/app/domain/indicators.py`): implausible values are `invalid`
+  (value set to NULL, `raw_value` kept); unusual ones are `suspect` (kept, flagged).
+- Water-quality classes I–V use GB 3838-2002 Table 1 limits (verified against the
+  official text) with single-factor evaluation: the worst indicator decides.
 - `weekly.csv` is long-form: one row = one indicator value for one site and date.
   Columns used: `MonitoringLocationIdentifier`, `LongitudeMeasure_WGS84`,
   `LatitudeMeasure_WGS84`, `MonitoringDate` (`dd/mm/YYYY`, Mondays),
@@ -84,7 +95,10 @@ If a command here is wrong or missing, fix this file in the same change.
 - Error body: `{"error": {"code": "...", "message": "...", "details": [...]}}`.
   Use proper status codes (404, 422, 500); never leak stack traces or SQL.
 - SQL is always parameterized (`?` placeholders). No f-string SQL.
-- Config comes from environment variables (see `.env.example`), read once in `config.py`.
+- Config comes from `WATERDASH_*` environment variables, read once in `config.py`
+  (documented in `docs/api/README.md`).
+- The SQLite DB is derived data rebuilt by the ETL (atomic swap); the API opens it read-only.
+  Schema changes need no migrations: change `db.py` + ETL, then re-run the ETL.
 - Load ML artifacts (`ml/artifacts/*.joblib`) once at startup (lifespan), never per
   request, and never train inside a request.
 - Reuse `ml/forecasting.py` (`load_weekly_panel`, `build_forecast_frame`,
@@ -104,7 +118,8 @@ If a command here is wrong or missing, fix this file in the same change.
 
 - Every backend endpoint gets a test using FastAPI `TestClient` and a temporary SQLite DB.
 - Tests must not need `data/raw/` or trained artifacts; build tiny fixtures in code
-  (see `tests/test_water_quality_forecasting.py::make_panel`).
+  (see `tests/backend/sample_data.py` and `tests/backend/conftest.py`).
+- `tests/backend/` has no `__init__.py` on purpose: it would shadow the `backend` package.
 - Run the full test suite before saying work is done, and report real output.
 
 ## Git workflow
