@@ -22,10 +22,14 @@ py -m venv .venv
 - Only 4 weekly indicators exist: `CODMn`, `NH4N`, `DO`, `pH`. **There is no WQI**;
   quality classes I–V come from GB 3838-2002 limits in `GET /indicators`.
 - Missing data is common (≈125 of 583 weeks have no data at any site, e.g. 2016-05 → 2016-12).
-  Measurements return explicit `status: "missing"` weeks — draw them as gaps.
+  Week `status`: `observed` (has real values), `imputed` (only gap-filled values),
+  `missing` (nothing) — draw `missing` weeks as gaps.
+- Short gaps (≤ 4 weeks) are gap-filled: `is_imputed: true` + `impute_method`. Draw them
+  differently from real data (e.g. dashed line / hollow marker). Use
+  `include_imputed=false` for real data only. See [../imputation.md](../imputation.md).
 - Each value carries `quality_flag`: `ok`, `suspect` (kept, show a warning marker),
-  `invalid` (value removed → `null`), `missing` (not measured). `is_imputed` will become
-  `true` for gap-filled values in a later release; draw those differently (e.g. dashed).
+  `invalid` (real value removed), `missing` (not measured). For a filled value it says
+  *why* filling was needed (`missing` or `invalid`).
 - There is no province/basin field. "Area" = map bounding box (`min_lon`…`max_lat`).
 
 ## Endpoints
@@ -37,7 +41,8 @@ py -m venv .venv
 | `GET /indicators` | Name, unit, GB 3838 class limits I–V, cleaning rules |
 | `GET /sites` | All sites (`per_page` ≤ 500, default 200 → one call is enough); optional bbox |
 | `GET /sites/{site_id}` | Site + `latest` week values |
-| `GET /sites/{site_id}/measurements` | Weekly series; `indicator` (repeatable), `start`, `end` |
+| `GET /sites/{site_id}/measurements` | Weekly series; `indicator` (repeatable), `start`, `end`, `include_imputed` (default `true`) |
+| `GET /imputation` | Gap-filling rule, method per indicator, counts, masked-evaluation table (for an "imputation quality" panel) |
 
 Errors always look like:
 
@@ -63,23 +68,40 @@ Errors always look like:
 }
 ```
 
-`GET /api/v1/sites/2/measurements?indicator=CODMn&start=2016-05-01&end=2016-05-25`
+`GET /api/v1/sites/2/measurements?indicator=CODMn&start=2018-01-29&end=2018-02-19`
+(a 2-week gap that is filled)
 
 ```json
 {
   "data": [
-    {"date": "2016-05-02", "status": "observed",
-     "values": {"CODMn": {"value": 1.4, "quality_flag": "ok", "is_imputed": false}}},
-    {"date": "2016-05-09", "status": "observed",
-     "values": {"CODMn": {"value": 2.4, "quality_flag": "ok", "is_imputed": false}}},
-    {"date": "2016-05-16", "status": "missing",
-     "values": {"CODMn": {"value": null, "quality_flag": "missing", "is_imputed": false}}},
-    {"date": "2016-05-23", "status": "missing",
-     "values": {"CODMn": {"value": null, "quality_flag": "missing", "is_imputed": false}}}
+    {"date": "2018-01-29", "status": "observed",
+     "values": {"CODMn": {"value": 2.2, "quality_flag": "ok", "is_imputed": false, "impute_method": null}}},
+    {"date": "2018-02-05", "status": "imputed",
+     "values": {"CODMn": {"value": 2.2, "quality_flag": "missing", "is_imputed": true, "impute_method": "linear"}}},
+    {"date": "2018-02-12", "status": "imputed",
+     "values": {"CODMn": {"value": 2.2, "quality_flag": "missing", "is_imputed": true, "impute_method": "linear"}}},
+    {"date": "2018-02-19", "status": "observed",
+     "values": {"CODMn": {"value": 2.2, "quality_flag": "ok", "is_imputed": false, "impute_method": null}}}
   ],
-  "meta": {"site_id": "2", "start": "2016-05-02", "end": "2016-05-23",
-           "indicators": ["CODMn"], "n_weeks": 4, "n_missing_weeks": 2}
+  "meta": {"site_id": "2", "start": "2018-01-29", "end": "2018-02-19", "indicators": ["CODMn"],
+           "n_weeks": 4, "n_missing_weeks": 0, "n_imputed_values": 2}
 }
+```
+
+A long outage stays missing, e.g. `?indicator=CODMn&start=2016-05-01&end=2016-05-25` returns
+`2016-05-02` and `2016-05-09` as `observed`, then `2016-05-16` and `2016-05-23` as `missing`
+(`value: null`, `is_imputed: false`).
+
+`GET /api/v1/imputation` (shortened)
+
+```json
+{"max_gap_weeks": 4,
+ "methods": {"CODMn": "linear", "DO": "linear", "NH4N": "linear", "pH": "linear"},
+ "n_imputed_values": 28065,
+ "imputed_by_indicator": {"CODMn": 7006, "DO": 7048, "NH4N": 7046, "pH": 6965},
+ "evaluation": [{"indicator": "CODMn", "method": "linear", "gap_weeks": 1, "n": 2951,
+                 "mae": 0.642, "rmse": 2.010, "nmae": 0.104}],
+ "description": "Temporal gap filling per site and indicator. ..."}
 ```
 
 `GET /api/v1/indicators` (one item)
@@ -100,5 +122,5 @@ Errors always look like:
 
 ## Coming next
 
-Imputation (`is_imputed` values), water-quality class per week, alerts, CODMn forecasts,
-CSV export. New fields will be added without breaking existing ones.
+Water-quality class per week, alerts, CODMn forecasts, CSV export. New fields will be
+added without breaking existing ones.

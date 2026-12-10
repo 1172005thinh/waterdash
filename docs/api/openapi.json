@@ -303,7 +303,7 @@
           "measurements"
         ],
         "summary": "Get Measurements",
-        "description": "One row per week (ascending), including weeks with no data (`status: missing`).\n\nThe range is clamped to the site's reporting span. Repeat `indicator` to select\nseveral, e.g. `?indicator=CODMn&indicator=DO`; default is all four.",
+        "description": "One row per week (ascending), including weeks with no real data.\n\nShort gaps are gap-filled (`is_imputed: true`, week `status: imputed` when no real\nvalue exists); set `include_imputed=false` to get real data only. The range is\nclamped to the site's reporting span. Repeat `indicator` to select several, e.g.\n`?indicator=CODMn&indicator=DO`; default is all four.",
         "operationId": "get_measurements_api_v1_sites__site_id__measurements_get",
         "parameters": [
           {
@@ -376,6 +376,16 @@
               ],
               "title": "End"
             }
+          },
+          {
+            "name": "include_imputed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Imputed"
+            }
           }
         ],
         "responses": {
@@ -405,6 +415,38 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/imputation": {
+      "get": {
+        "tags": [
+          "imputation"
+        ],
+        "summary": "Get Imputation",
+        "description": "How gaps are filled, how many values were filled, and the masked evaluation results.",
+        "operationId": "get_imputation_api_v1_imputation_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImputationSummary"
                 }
               }
             }
@@ -568,6 +610,51 @@
         ],
         "title": "ErrorResponse"
       },
+      "EvaluationRow": {
+        "properties": {
+          "indicator": {
+            "type": "string",
+            "title": "Indicator"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          },
+          "gap_weeks": {
+            "type": "integer",
+            "title": "Gap Weeks"
+          },
+          "n": {
+            "type": "integer",
+            "title": "N",
+            "description": "Number of hidden real values re-filled in the evaluation."
+          },
+          "mae": {
+            "type": "number",
+            "title": "Mae"
+          },
+          "rmse": {
+            "type": "number",
+            "title": "Rmse"
+          },
+          "nmae": {
+            "type": "number",
+            "title": "Nmae",
+            "description": "MAE divided by the indicator's standard deviation."
+          }
+        },
+        "type": "object",
+        "required": [
+          "indicator",
+          "method",
+          "gap_weeks",
+          "n",
+          "mae",
+          "rmse",
+          "nmae"
+        ],
+        "title": "EvaluationRow"
+      },
       "HealthOut": {
         "properties": {
           "status": {
@@ -587,6 +674,55 @@
           "database"
         ],
         "title": "HealthOut"
+      },
+      "ImputationSummary": {
+        "properties": {
+          "max_gap_weeks": {
+            "type": "integer",
+            "title": "Max Gap Weeks",
+            "description": "Longest gap that is filled; longer gaps stay empty."
+          },
+          "methods": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Methods",
+            "description": "Method used per indicator."
+          },
+          "n_imputed_values": {
+            "type": "integer",
+            "title": "N Imputed Values"
+          },
+          "imputed_by_indicator": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Imputed By Indicator"
+          },
+          "evaluation": {
+            "items": {
+              "$ref": "#/components/schemas/EvaluationRow"
+            },
+            "type": "array",
+            "title": "Evaluation"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "max_gap_weeks",
+          "methods",
+          "n_imputed_values",
+          "imputed_by_indicator",
+          "evaluation",
+          "description"
+        ],
+        "title": "ImputationSummary"
       },
       "IndicatorList": {
         "properties": {
@@ -720,7 +856,7 @@
               }
             ],
             "title": "Value",
-            "description": "Cleaned value; null when invalid or missing."
+            "description": "Real (cleaned) or gap-filled value; null when nothing usable exists."
           },
           "quality_flag": {
             "type": "string",
@@ -730,11 +866,24 @@
               "invalid",
               "missing"
             ],
-            "title": "Quality Flag"
+            "title": "Quality Flag",
+            "description": "Quality of the real measurement; for filled values, why filling was needed."
           },
           "is_imputed": {
             "type": "boolean",
             "title": "Is Imputed"
+          },
+          "impute_method": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Impute Method",
+            "description": "Gap-filling method when is_imputed is true."
           }
         },
         "type": "object",
@@ -920,6 +1069,10 @@
           "n_missing_weeks": {
             "type": "integer",
             "title": "N Missing Weeks"
+          },
+          "n_imputed_values": {
+            "type": "integer",
+            "title": "N Imputed Values"
           }
         },
         "type": "object",
@@ -929,7 +1082,8 @@
           "end",
           "indicators",
           "n_weeks",
-          "n_missing_weeks"
+          "n_missing_weeks",
+          "n_imputed_values"
         ],
         "title": "SeriesMeta"
       },
@@ -1112,10 +1266,11 @@
             "type": "string",
             "enum": [
               "observed",
+              "imputed",
               "missing"
             ],
             "title": "Status",
-            "description": "missing = no measurement at all for this site in this week."
+            "description": "observed = at least one real value; imputed = only gap-filled values; missing = nothing for this site in this week."
           },
           "values": {
             "additionalProperties": {

@@ -55,3 +55,9 @@ on physical plausibility and the observed distribution, not part of GB 3838.
 
 Result on the full file: 13 invalid and 248 suspect values out of 217,751.
 Note for model training: `ml/` currently reads the raw values, including these.
+
+## Imputation
+
+Short gaps (≤ 4 weeks, real values on both sides) are filled during the ETL and
+stored separately from real data. Method, rules and evaluation results:
+[`docs/imputation.md`](../docs/imputation.md).

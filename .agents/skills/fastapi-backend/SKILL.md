@@ -91,10 +91,12 @@ def get_connection(settings: Settings = Depends(get_settings)) -> Iterator[sqlit
 ```
 
 The live schema is `SCHEMA_SQL` in `backend/app/db.py` (tables `sites`,
-`measurements`, `dataset_meta`). Key points:
+`measurements`, `imputed_values`, `imputation_eval`, `dataset_meta`). Key points:
 
-- `measurements.value` is the cleaned value (NULL when `quality_flag = 'invalid'`);
-  `raw_value` keeps the published number; `is_imputed = 1` marks gap-filled rows.
+- `measurements` holds real data only: `value` is the cleaned value (NULL when
+  `quality_flag = 'invalid'`), `raw_value` the published number.
+- Gap-filled cells live in `imputed_values` (see `docs/imputation.md`); services merge
+  them in `services/values.py::rows_to_values`, real values always win.
 - The DB is derived data: `backend/scripts/load_weekly.py` rebuilds it into a temp
   file and swaps it in atomically. Change the schema in `db.py` + ETL and re-run;
   no migrations.
@@ -132,7 +134,7 @@ def list_measurements(
     start: date | None,
     end: date | None,
 ) -> list[dict]:
-    sql = "SELECT date, indicator, value, is_imputed FROM measurements WHERE site_id = ?"
+    sql = "SELECT date, indicator, value, quality_flag FROM measurements WHERE site_id = ?"
     params: list[object] = [site_id]
     if indicator is not None:
         sql += " AND indicator = ?"

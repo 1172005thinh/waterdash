@@ -46,7 +46,7 @@ Run from the repo root. Windows (PowerShell) shown; use `.venv/bin/python` on Li
 py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt   # backend + ml + test tools
 .\.venv\Scripts\python.exe -m backend.scripts.download_data   # data/raw/weekly.csv (md5 checked)
-.\.venv\Scripts\python.exe -m backend.scripts.load_weekly     # ETL -> data/waterdash.sqlite3
+.\.venv\Scripts\python.exe -m backend.scripts.load_weekly     # ETL + imputation -> data/waterdash.sqlite3
 .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --reload   # API at :8000, docs /api/docs
 .\.venv\Scripts\python.exe -m pytest -q                       # all tests (ml + backend)
 .\.venv\Scripts\python.exe -m ruff check backend tests/backend
@@ -73,6 +73,10 @@ If a command here is wrong or missing, fix this file in the same change.
   2017-02-20 → 2017-07-17). Within a reported week the 4 indicators are ~99% complete.
 - Cleaning (`backend/app/domain/indicators.py`): implausible values are `invalid`
   (value set to NULL, `raw_value` kept); unusual ones are `suspect` (kept, flagged).
+- Imputation (`docs/imputation.md`): only gaps ≤ 4 weeks with real values on both sides
+  are filled, per site × indicator, method chosen by masked evaluation (currently
+  `linear` for all). Filled values live in `imputed_values`, never in `measurements`;
+  the API flags them `is_imputed`. Long outages stay missing by design.
 - Water-quality classes I–V use GB 3838-2002 Table 1 limits (verified against the
   official text) with single-factor evaluation: the worst indicator decides.
 - `weekly.csv` is long-form: one row = one indicator value for one site and date.
