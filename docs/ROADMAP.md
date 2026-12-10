@@ -84,6 +84,31 @@ PR into `main`. IDs are stable; reference them in branch names (e.g. `feat/b1-cl
 | M3 | Optional: models for NH4N, DO, pH (`--indicator`) so an overall class can be forecast | todo |
 | M4 | Replace deprecated pandas `dt.dayofweek` in `ml/forecasting.py` (warning under pandas 3) | todo |
 
+### Cloud (AWS) — optional second deployment target
+
+Design (Vietnamese): [`docs/aws/`](aws/README.md). Step-by-step plan with files, interfaces and
+checks: [`docs/aws/deployment-plan.md`](aws/deployment-plan.md) (task numbers below = plan tasks).
+Uses the same Docker image as the self-hosted deployment.
+
+| ID | Task | Depends on | Status |
+|---|---|---|---|
+| A0 | Architecture, SageMaker, backup/DR and cost design docs | — | done |
+| A1 | Multi-target Dockerfile (`api`, `ml`) — also covers the Dockerfile part of B6 | — | todo |
+| A2 | Terraform foundation: state, VPC, S3 + KMS, ECR | AWS login, Lead (`.gitignore` for Terraform files) | todo |
+| A3 | ECS Fargate + internal ALB + autoscaling; SQLite pulled from S3 at task start | A1, A2 | todo |
+| A4 | CloudFront, S3 web, API Gateway JWT auth, Cognito, WAF | A3, F1 | todo |
+| A5–A8 | SageMaker adapters in `ml/sagemaker/` (train entry, serving, batch I/O, evaluation gate) | ML teammate review | todo |
+| A9 | `backend/scripts/publish.py` (ETL + forecasts + alerts, integrity check) | B3, B4 | todo |
+| A10 | SageMaker Pipeline `waterdash-weekly` + Model Registry | A5–A9 | todo |
+| A11 | Step Functions + EventBridge Scheduler + Lambda + SNS weekly refresh | A10 | todo |
+| A12 | CloudWatch dashboard/alarms, X-Ray, CloudTrail, Budgets | A3 | todo |
+| A13 | GuardDuty, Access Analyzer, security checklist | A2 | todo |
+| A14 | GitHub Actions CI + OIDC deploy — also covers B7 | Lead (B7 decision) | todo |
+| A15 | AWS Backup, S3 CRR, ECR replication, restore drill | A2, A11 | todo |
+| A16 | Replayed IoT streaming: IoT Core → Kinesis → Lambda → DynamoDB/Firehose | A4 | todo |
+| A17 | Glue Data Catalog + Athena over the data lake | A2 | todo |
+| A18 | Load tests and scaling evidence | A4 (A16 for streaming) | todo |
+
 ## Open decisions (Lead)
 
 1. How the trained model file (`ml/artifacts/*.joblib`, git-ignored) reaches the server: trained there, or copied.
@@ -91,6 +116,8 @@ PR into `main`. IDs are stable; reference them in branch names (e.g. `feat/b1-cl
 3. Un-ignoring `.github/workflows/` for CI (B7).
 4. Dataset license: confirm before the dashboard is public.
 5. Frontend stack (plain JS vs a framework) — FE owner + Lead.
+6. Whether to deploy on AWS in addition to `hungthinhcloud`. If yes, decision 1 is answered
+   by the SageMaker Model Registry (model artifacts in S3), see [`docs/aws/ml-sagemaker.md`](aws/ml-sagemaker.md).
 
 ## Suggested order
 
