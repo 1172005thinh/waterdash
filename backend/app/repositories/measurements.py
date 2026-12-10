@@ -15,7 +15,7 @@ def list_measurements(
     """Rows for one site between start and end (inclusive), ordered by date."""
     placeholders = ", ".join("?" for _ in indicators)
     sql = (
-        "SELECT date, indicator, value, quality_flag, is_imputed FROM measurements "
+        "SELECT date, indicator, value, quality_flag FROM measurements "
         f"WHERE site_id = ? AND indicator IN ({placeholders}) AND date BETWEEN ? AND ? "
         "ORDER BY date, indicator"
     )

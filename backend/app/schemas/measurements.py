@@ -10,8 +10,9 @@ from backend.app.schemas.sites import IndicatorValue
 
 class WeekRow(BaseModel):
     date: date
-    status: Literal["observed", "missing"] = Field(
-        description="missing = no measurement at all for this site in this week."
+    status: Literal["observed", "imputed", "missing"] = Field(
+        description="observed = at least one real value; imputed = only gap-filled values; "
+        "missing = nothing for this site in this week."
     )
     values: dict[str, IndicatorValue]
 
@@ -23,6 +24,7 @@ class SeriesMeta(BaseModel):
     indicators: list[str]
     n_weeks: int
     n_missing_weeks: int
+    n_imputed_values: int
 
 
 class WeeklySeries(BaseModel):
