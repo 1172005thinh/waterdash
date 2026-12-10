@@ -1,0 +1,7 @@
+interface:
+  display_name: "Verification Loop"
+  short_description: "Lint, tests, audit, and diff review before a PR"
+  brand_color: "#A855F7"
+  default_prompt: "Use $verification-loop to run lint, tests, audit, and diff review before opening a PR."
+policy:
+  allow_implicit_invocation: true
