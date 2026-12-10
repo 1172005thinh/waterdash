@@ -432,6 +432,134 @@
         }
       }
     },
+    "/api/v1/sites/{site_id}/measurements.csv": {
+      "get": {
+        "tags": [
+          "measurements"
+        ],
+        "summary": "Export Measurements Csv",
+        "description": "Export one site's weekly measurement series as CSV with dataset citation headers.",
+        "operationId": "export_measurements_csv_api_v1_sites__site_id__measurements_csv_get",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[\\w.\\-]+$",
+              "title": "Site Id"
+            }
+          },
+          {
+            "name": "indicator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "CODMn",
+                      "NH4N",
+                      "DO",
+                      "pH"
+                    ],
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Indicator"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "name": "include_imputed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Imputed"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/imputation": {
       "get": {
         "tags": [
@@ -463,10 +591,567 @@
           }
         }
       }
+    },
+    "/api/v1/overview": {
+      "get": {
+        "tags": [
+          "overview"
+        ],
+        "summary": "Get Overview",
+        "description": "Overview class counts and compliance summary, optionally inside a bounding box.",
+        "operationId": "get_overview_api_v1_overview_get",
+        "parameters": [
+          {
+            "name": "min_lon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180,
+                  "minimum": -180
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Lon"
+            }
+          },
+          {
+            "name": "min_lat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90,
+                  "minimum": -90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Lat"
+            }
+          },
+          {
+            "name": "max_lon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180,
+                  "minimum": -180
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Lon"
+            }
+          },
+          {
+            "name": "max_lat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90,
+                  "minimum": -90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Lat"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/alerts": {
+      "get": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "List Alerts",
+        "description": "Sites whose latest class is worse than III or deteriorated vs the previous reported week.",
+        "operationId": "list_alerts_api_v1_alerts_get",
+        "parameters": [
+          {
+            "name": "min_lon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180,
+                  "minimum": -180
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Lon"
+            }
+          },
+          {
+            "name": "min_lat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90,
+                  "minimum": -90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Lat"
+            }
+          },
+          {
+            "name": "max_lon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180,
+                  "minimum": -180
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Lon"
+            }
+          },
+          {
+            "name": "max_lat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90,
+                  "minimum": -90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Lat"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 200,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/forecasts": {
+      "get": {
+        "tags": [
+          "forecasts"
+        ],
+        "summary": "List Forecasts",
+        "description": "One-week-ahead forecasts for one indicator per monitoring site.",
+        "operationId": "list_forecasts_api_v1_forecasts_get",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[\\w.\\-]+$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Site Id"
+            }
+          },
+          {
+            "name": "indicator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "CODMn",
+                "NH4N",
+                "DO",
+                "pH"
+              ],
+              "type": "string",
+              "default": "CODMn",
+              "title": "Indicator"
+            }
+          },
+          {
+            "name": "min_lon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180,
+                  "minimum": -180
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Lon"
+            }
+          },
+          {
+            "name": "min_lat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90,
+                  "minimum": -90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Lat"
+            }
+          },
+          {
+            "name": "max_lon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180,
+                  "minimum": -180
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Lon"
+            }
+          },
+          {
+            "name": "max_lat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90,
+                  "minimum": -90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Lat"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AlertList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AlertOut"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/AlertMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "AlertList"
+      },
+      "AlertMeta": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "critical": {
+            "type": "integer",
+            "title": "Critical"
+          },
+          "warning": {
+            "type": "integer",
+            "title": "Warning"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "critical",
+          "warning",
+          "as_of"
+        ],
+        "title": "AlertMeta"
+      },
+      "AlertOut": {
+        "properties": {
+          "site_id": {
+            "type": "string",
+            "title": "Site Id"
+          },
+          "site_name": {
+            "type": "string",
+            "title": "Site Name"
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "I",
+              "II",
+              "III",
+              "IV",
+              "V",
+              "worse_than_V"
+            ],
+            "title": "Class"
+          },
+          "deciding_indicator": {
+            "type": "string",
+            "title": "Deciding Indicator"
+          },
+          "class_estimated": {
+            "type": "boolean",
+            "title": "Class Estimated"
+          },
+          "previous_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Date"
+          },
+          "previous_class": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "I",
+                  "II",
+                  "III",
+                  "IV",
+                  "V",
+                  "worse_than_V"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Class"
+          },
+          "reasons": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "worse_than_iii",
+                "class_drop"
+              ]
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "severity": {
+            "type": "string",
+            "enum": [
+              "warning",
+              "critical"
+            ],
+            "title": "Severity"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "site_id",
+          "site_name",
+          "date",
+          "class",
+          "deciding_indicator",
+          "class_estimated",
+          "previous_date",
+          "previous_class",
+          "reasons",
+          "severity",
+          "is_active"
+        ],
+        "title": "AlertOut"
+      },
       "DatasetOut": {
         "properties": {
           "title": {
@@ -654,6 +1339,174 @@
           "nmae"
         ],
         "title": "EvaluationRow"
+      },
+      "ForecastList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastOut"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ForecastMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "ForecastList",
+        "description": "Forecast list response envelope."
+      },
+      "ForecastMeta": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "indicator": {
+            "type": "string",
+            "enum": [
+              "CODMn",
+              "NH4N",
+              "DO",
+              "pH"
+            ],
+            "title": "Indicator"
+          },
+          "model_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Name"
+          },
+          "data_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data End"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "indicator",
+          "model_name",
+          "data_end",
+          "available"
+        ],
+        "title": "ForecastMeta",
+        "description": "Metadata describing the returned forecast collection."
+      },
+      "ForecastOut": {
+        "properties": {
+          "site_id": {
+            "type": "string",
+            "title": "Site Id"
+          },
+          "site_name": {
+            "type": "string",
+            "title": "Site Name"
+          },
+          "indicator": {
+            "type": "string",
+            "enum": [
+              "CODMn",
+              "NH4N",
+              "DO",
+              "pH"
+            ],
+            "title": "Indicator"
+          },
+          "last_observation_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Observation Date"
+          },
+          "forecast_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Forecast Date"
+          },
+          "last_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Value"
+          },
+          "predicted_value": {
+            "type": "number",
+            "title": "Predicted Value"
+          },
+          "predicted_class": {
+            "type": "string",
+            "enum": [
+              "I",
+              "II",
+              "III",
+              "IV",
+              "V",
+              "worse_than_V"
+            ],
+            "title": "Predicted Class"
+          },
+          "model_name": {
+            "type": "string",
+            "title": "Model Name"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "is_stale": {
+            "type": "boolean",
+            "title": "Is Stale"
+          },
+          "weeks_behind_dataset": {
+            "type": "integer",
+            "title": "Weeks Behind Dataset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "site_id",
+          "site_name",
+          "indicator",
+          "last_observation_date",
+          "forecast_date",
+          "last_value",
+          "predicted_value",
+          "predicted_class",
+          "model_name",
+          "created_at",
+          "is_stale",
+          "weeks_behind_dataset"
+        ],
+        "title": "ForecastOut",
+        "description": "One-week-ahead forecast for a single indicator at one monitoring site."
       },
       "HealthOut": {
         "properties": {
@@ -907,6 +1760,41 @@
             },
             "type": "object",
             "title": "Values"
+          },
+          "class": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "I",
+                  "II",
+                  "III",
+                  "IV",
+                  "V",
+                  "worse_than_V"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class"
+          },
+          "deciding_indicator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deciding Indicator"
+          },
+          "class_estimated": {
+            "type": "boolean",
+            "title": "Class Estimated",
+            "default": false
           }
         },
         "type": "object",
@@ -915,6 +1803,73 @@
           "values"
         ],
         "title": "LatestWeek"
+      },
+      "OverviewOut": {
+        "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "total_sites": {
+            "type": "integer",
+            "title": "Total Sites"
+          },
+          "active_sites": {
+            "type": "integer",
+            "title": "Active Sites"
+          },
+          "inactive_sites": {
+            "type": "integer",
+            "title": "Inactive Sites"
+          },
+          "class_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Class Counts",
+            "description": "Counts by class (I..V, worse_than_V, unknown) for active sites at data_end."
+          },
+          "all_sites_class_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "All Sites Class Counts",
+            "description": "Counts by each site's latest class across all sites in the bounding box."
+          },
+          "pct_class_iii_or_better": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pct Class Iii Or Better",
+            "description": "Percentage of active sites with known class that are Class I, II, or III."
+          }
+        },
+        "type": "object",
+        "required": [
+          "as_of",
+          "total_sites",
+          "active_sites",
+          "inactive_sites",
+          "class_counts",
+          "all_sites_class_counts",
+          "pct_class_iii_or_better"
+        ],
+        "title": "OverviewOut"
       },
       "PageMeta": {
         "properties": {
@@ -1129,10 +2084,55 @@
             "title": "Is Active",
             "description": "True when the site reports in the dataset's last week."
           },
+          "latest_class": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "I",
+                  "II",
+                  "III",
+                  "IV",
+                  "V",
+                  "worse_than_V"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Class"
+          },
+          "latest_deciding_indicator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Deciding Indicator"
+          },
+          "latest_class_estimated": {
+            "type": "boolean",
+            "title": "Latest Class Estimated",
+            "default": false
+          },
           "latest": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/LatestWeek"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "forecast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForecastOut"
               },
               {
                 "type": "null"
@@ -1216,6 +2216,41 @@
             "type": "boolean",
             "title": "Is Active",
             "description": "True when the site reports in the dataset's last week."
+          },
+          "latest_class": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "I",
+                  "II",
+                  "III",
+                  "IV",
+                  "V",
+                  "worse_than_V"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Class"
+          },
+          "latest_deciding_indicator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Deciding Indicator"
+          },
+          "latest_class_estimated": {
+            "type": "boolean",
+            "title": "Latest Class Estimated",
+            "default": false
           }
         },
         "type": "object",
@@ -1278,6 +2313,41 @@
             },
             "type": "object",
             "title": "Values"
+          },
+          "class": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "I",
+                  "II",
+                  "III",
+                  "IV",
+                  "V",
+                  "worse_than_V"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class"
+          },
+          "deciding_indicator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deciding Indicator"
+          },
+          "class_estimated": {
+            "type": "boolean",
+            "title": "Class Estimated",
+            "default": false
           }
         },
         "type": "object",

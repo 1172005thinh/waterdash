@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import sqlite3
 from collections.abc import Sequence
 from datetime import date, timedelta
 
+from backend.app.domain.classes import evaluate_week_class
+from backend.app.domain.dataset import DATASET_CITATION, DATASET_LICENSE_NOTE
 from backend.app.domain.indicators import INDICATOR_CODES
 from backend.app.errors import InvalidRequestError
 from backend.app.repositories import imputation as imputation_repo
@@ -72,7 +76,18 @@ def get_weekly_series(
         real = real_by_week.get(week.isoformat(), [])
         filled = filled_by_week.get(week.isoformat(), [])
         status = "observed" if real else "imputed" if filled else "missing"
-        weeks.append(WeekRow(date=week, status=status, values=rows_to_values(real, codes, filled)))
+        values = rows_to_values(real, codes, filled)
+        wc = evaluate_week_class(values)
+        weeks.append(
+            WeekRow(
+                date=week,
+                status=status,
+                values=values,
+                water_class=wc.water_class,
+                deciding_indicator=wc.deciding_indicator,
+                class_estimated=wc.class_estimated,
+            )
+        )
         week += WEEK
 
     return WeeklySeries(
@@ -89,3 +104,58 @@ def get_weekly_series(
             ),
         ),
     )
+
+
+def render_weekly_csv(
+    conn: sqlite3.Connection,
+    site_id: str,
+    indicators: Sequence[str] | None,
+    start: date | None,
+    end: date | None,
+    include_imputed: bool = True,
+) -> tuple[str, str]:
+    """Render a site's weekly time series as CSV with provenance comment headers."""
+    series = get_weekly_series(conn, site_id, indicators, start, end, include_imputed)
+    site = require_site(conn, site_id)
+    site_name = str(site["name"]).replace("\r", " ").replace("\n", " ")
+
+    buf = io.StringIO()
+    buf.write(f"# Citation: {DATASET_CITATION}\n")
+    buf.write(f"# License: {DATASET_LICENSE_NOTE}\n")
+    buf.write(f"# Site: {site_id} ({site_name})\n")
+
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(
+        [
+            "date",
+            "status",
+            "class",
+            "deciding_indicator",
+            "class_estimated",
+            "indicator",
+            "value",
+            "quality_flag",
+            "is_imputed",
+            "impute_method",
+        ]
+    )
+    for week_row in series.data:
+        for code in series.meta.indicators:
+            iv = week_row.values[code]
+            writer.writerow(
+                [
+                    week_row.date.isoformat(),
+                    week_row.status,
+                    week_row.water_class or "",
+                    week_row.deciding_indicator or "",
+                    "true" if week_row.class_estimated else "false",
+                    code,
+                    "" if iv.value is None else iv.value,
+                    iv.quality_flag,
+                    "true" if iv.is_imputed else "false",
+                    iv.impute_method or "",
+                ]
+            )
+
+    safe_id = "".join(c if c.isalnum() or c in "._-" else "_" for c in site_id)
+    return buf.getvalue(), f"site-{safe_id}-measurements.csv"

@@ -1,0 +1,149 @@
+:root {
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-pill: 999px;
+
+  --transition-fast: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  --transition-med: 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  /* Light theme — river-teal palette + calm water-tinted glass */
+  --bg: #edf5f7;
+  --bg-accent-1: rgba(31, 111, 128, 0.10);
+  --bg-accent-2: rgba(14, 165, 164, 0.08);
+  --surface: rgba(255, 255, 255, 0.78);
+  --surface-strong: rgba(255, 255, 255, 0.92);
+  --surface-solid: #ffffff;
+  --surface-muted: rgba(226, 239, 243, 0.65);
+
+  --text: #0f2933;
+  --text-secondary: #32525e;
+  --text-muted: #52707c;
+
+  --river: #1f6f80;
+  --river-strong: #155364;
+  --river-soft: rgba(31, 111, 128, 0.12);
+  --river-contrast: #ffffff;
+
+  --border: rgba(31, 111, 128, 0.16);
+  --border-strong: rgba(31, 111, 128, 0.30);
+  --shadow-sm: 0 2px 8px rgba(15, 41, 51, 0.05);
+  --shadow-md: 0 10px 28px rgba(15, 41, 51, 0.08);
+  --shadow-lg: 0 20px 48px rgba(15, 41, 51, 0.14);
+
+  /* Semantic status */
+  --ok: #15803d;
+  --ok-bg: rgba(22, 163, 74, 0.13);
+  --warn: #92400e;
+  --warn-bg: rgba(245, 158, 11, 0.16);
+  --danger: #b91c1c;
+  --danger-bg: rgba(220, 38, 38, 0.13);
+  --danger-badge-bg: #dc2626;
+  --danger-badge-fg: #ffffff;
+
+  /* GB 3838-2002 classes (light mode, >= 4.5:1 text contrast on badge bg) */
+  --class-I-fg: #0369a1;
+  --class-I-bg: #e0f2fe;
+  --class-I-solid: #0284c7;
+
+  --class-II-fg: #0f766e;
+  --class-II-bg: #ccfbf1;
+  --class-II-solid: #0d9488;
+
+  --class-III-fg: #15803d;
+  --class-III-bg: #dcfce7;
+  --class-III-solid: #16a34a;
+
+  --class-IV-fg: #854d0e;
+  --class-IV-bg: #fef3c7;
+  --class-IV-solid: #d97706;
+
+  --class-V-fg: #c2410c;
+  --class-V-bg: #ffedd5;
+  --class-V-solid: #ea580c;
+
+  --class-worse_than_V-fg: #b91c1c;
+  --class-worse_than_V-bg: #fee2e2;
+  --class-worse_than_V-solid: #dc2626;
+
+  --class-unknown-fg: #475569;
+  --class-unknown-bg: #e2e8f0;
+  --class-unknown-solid: #64748b;
+
+  /* Chart grid / axis */
+  --chart-axis: #52707c;
+  --chart-split: rgba(31, 111, 128, 0.12);
+  --chart-tooltip-bg: rgba(255, 255, 255, 0.96);
+  --chart-tooltip-border: rgba(31, 111, 128, 0.25);
+}
+
+:root[data-theme="dark"] {
+  --bg: #09161b;
+  --bg-accent-1: rgba(95, 180, 196, 0.12);
+  --bg-accent-2: rgba(20, 184, 166, 0.08);
+  --surface: rgba(15, 34, 42, 0.78);
+  --surface-strong: rgba(19, 43, 52, 0.92);
+  --surface-solid: #11262e;
+  --surface-muted: rgba(22, 49, 59, 0.70);
+
+  --text: #e6f2f5;
+  --text-secondary: #c1dbe2;
+  --text-muted: #8fb1bd;
+
+  --river: #5fb4c4;
+  --river-strong: #7ec7d5;
+  --river-soft: rgba(95, 180, 196, 0.16);
+  --river-contrast: #071920;
+
+  --border: rgba(95, 180, 196, 0.18);
+  --border-strong: rgba(95, 180, 196, 0.36);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.36);
+  --shadow-lg: 0 24px 54px rgba(0, 0, 0, 0.48);
+
+  --ok: #4ade80;
+  --ok-bg: rgba(74, 222, 128, 0.16);
+  --warn: #fbbf24;
+  --warn-bg: rgba(251, 191, 36, 0.18);
+  --danger: #f87171;
+  --danger-bg: rgba(248, 113, 113, 0.18);
+  --danger-badge-bg: #f87171;
+  --danger-badge-fg: #071920;
+
+  --class-I-fg: #7dd3fc;
+  --class-I-bg: rgba(56, 189, 248, 0.18);
+  --class-I-solid: #38bdf8;
+
+  --class-II-fg: #5eead4;
+  --class-II-bg: rgba(45, 212, 191, 0.18);
+  --class-II-solid: #2dd4bf;
+
+  --class-III-fg: #86efac;
+  --class-III-bg: rgba(74, 222, 128, 0.18);
+  --class-III-solid: #4ade80;
+
+  --class-IV-fg: #fcd34d;
+  --class-IV-bg: rgba(251, 191, 36, 0.18);
+  --class-IV-solid: #fbbf24;
+
+  --class-V-fg: #fdba74;
+  --class-V-bg: rgba(251, 146, 60, 0.18);
+  --class-V-solid: #fb923c;
+
+  --class-worse_than_V-fg: #fca5a5;
+  --class-worse_than_V-bg: rgba(248, 113, 113, 0.20);
+  --class-worse_than_V-solid: #f87171;
+
+  --class-unknown-fg: #cbd5e1;
+  --class-unknown-bg: rgba(148, 163, 184, 0.18);
+  --class-unknown-solid: #94a3b8;
+
+  --chart-axis: #93b4bf;
+  --chart-split: rgba(95, 180, 196, 0.14);
+  --chart-tooltip-bg: rgba(15, 34, 42, 0.96);
+  --chart-tooltip-border: rgba(95, 180, 196, 0.30);
+}

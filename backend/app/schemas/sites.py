@@ -3,9 +3,11 @@ from __future__ import annotations
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
+from backend.app.domain.classes import ClassLabel
 from backend.app.schemas.common import PageMeta
+from backend.app.schemas.forecasts import ForecastOut
 
 ValueFlag = Literal["ok", "suspect", "invalid", "missing"]
 
@@ -33,6 +35,9 @@ class SiteOut(BaseModel):
     last_date: date
     n_weeks: int = Field(description="Weeks with at least one measurement.")
     is_active: bool = Field(description="True when the site reports in the dataset's last week.")
+    latest_class: ClassLabel | None = None
+    latest_deciding_indicator: str | None = None
+    latest_class_estimated: bool = False
 
 
 class SiteList(BaseModel):
@@ -41,9 +46,17 @@ class SiteList(BaseModel):
 
 
 class LatestWeek(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     date: date
     values: dict[str, IndicatorValue]
+    water_class: ClassLabel | None = Field(
+        default=None, alias="class", serialization_alias="class"
+    )
+    deciding_indicator: str | None = None
+    class_estimated: bool = False
 
 
 class SiteDetail(SiteOut):
     latest: LatestWeek | None
+    forecast: ForecastOut | None = None
