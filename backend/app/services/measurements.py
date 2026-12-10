@@ -1,4 +1,4 @@
-"""Weekly time series per site, with explicit rows for missing weeks."""
+"""Weekly time series per site: real values, gap-filled values and explicit missing weeks."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from datetime import date, timedelta
 
 from backend.app.domain.indicators import INDICATOR_CODES
 from backend.app.errors import InvalidRequestError
+from backend.app.repositories import imputation as imputation_repo
 from backend.app.repositories import measurements as measurement_repo
 from backend.app.schemas.measurements import SeriesMeta, WeeklySeries, WeekRow
 from backend.app.services.sites import require_site
@@ -24,12 +25,20 @@ def _last_monday_on_or_before(day: date) -> date:
     return day - timedelta(days=day.weekday())
 
 
+def _group_by_week(rows: Sequence[dict]) -> dict[str, list[dict]]:
+    grouped: dict[str, list[dict]] = {}
+    for row in rows:
+        grouped.setdefault(row["date"], []).append(row)
+    return grouped
+
+
 def get_weekly_series(
     conn: sqlite3.Connection,
     site_id: str,
     indicators: Sequence[str] | None,
     start: date | None,
     end: date | None,
+    include_imputed: bool = True,
 ) -> WeeklySeries:
     if start is not None and end is not None and start > end:
         raise InvalidRequestError(
@@ -45,26 +54,25 @@ def get_weekly_series(
     range_start = _first_monday_on_or_after(max(start or first, first))
     range_end = _last_monday_on_or_before(min(end or last, last))
 
-    rows = (
+    has_range = range_start <= range_end
+    real_by_week = _group_by_week(
         measurement_repo.list_measurements(conn, site_id, codes, range_start, range_end)
-        if range_start <= range_end
+        if has_range
         else []
     )
-    by_week: dict[str, list[dict]] = {}
-    for row in rows:
-        by_week.setdefault(row["date"], []).append(row)
+    filled_by_week = _group_by_week(
+        imputation_repo.list_imputed(conn, site_id, codes, range_start, range_end)
+        if has_range and include_imputed
+        else []
+    )
 
     weeks: list[WeekRow] = []
     week = range_start
     while week <= range_end:
-        week_rows = by_week.get(week.isoformat())
-        weeks.append(
-            WeekRow(
-                date=week,
-                status="observed" if week_rows else "missing",
-                values=rows_to_values(week_rows or [], codes),
-            )
-        )
+        real = real_by_week.get(week.isoformat(), [])
+        filled = filled_by_week.get(week.isoformat(), [])
+        status = "observed" if real else "imputed" if filled else "missing"
+        weeks.append(WeekRow(date=week, status=status, values=rows_to_values(real, codes, filled)))
         week += WEEK
 
     return WeeklySeries(
@@ -76,5 +84,8 @@ def get_weekly_series(
             indicators=codes,
             n_weeks=len(weeks),
             n_missing_weeks=sum(1 for w in weeks if w.status == "missing"),
+            n_imputed_values=sum(
+                1 for w in weeks for value in w.values.values() if value.is_imputed
+            ),
         ),
     )

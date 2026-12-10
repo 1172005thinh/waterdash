@@ -22,10 +22,15 @@ def get_measurements(
     indicator: Annotated[list[Indicator] | None, Query()] = None,
     start: date | None = None,
     end: date | None = None,
+    include_imputed: bool = True,
 ) -> WeeklySeries:
-    """One row per week (ascending), including weeks with no data (`status: missing`).
+    """One row per week (ascending), including weeks with no real data.
 
-    The range is clamped to the site's reporting span. Repeat `indicator` to select
-    several, e.g. `?indicator=CODMn&indicator=DO`; default is all four.
+    Short gaps are gap-filled (`is_imputed: true`, week `status: imputed` when no real
+    value exists); set `include_imputed=false` to get real data only. The range is
+    clamped to the site's reporting span. Repeat `indicator` to select several, e.g.
+    `?indicator=CODMn&indicator=DO`; default is all four.
     """
-    return measurement_service.get_weekly_series(conn, site_id, indicator, start, end)
+    return measurement_service.get_weekly_series(
+        conn, site_id, indicator, start, end, include_imputed
+    )

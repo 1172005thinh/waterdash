@@ -1,9 +1,12 @@
 """ETL: weekly.csv (long form) -> SQLite database used by the API.
 
-Usage (repo root): python -m backend.scripts.load_weekly [--csv PATH] [--db PATH]
+Usage (repo root):
+    python -m backend.scripts.load_weekly [--csv PATH] [--db PATH]
+                                          [--no-impute] [--impute-method METHOD]
 
-The database is rebuilt from scratch into a temp file and swapped in atomically,
-so re-running is safe and never duplicates rows.
+Steps: read + validate + clean the CSV, evaluate and run gap filling
+(backend/scripts/impute.py), then write everything to a temp database that is
+swapped in atomically, so re-running is safe and never duplicates rows.
 """
 
 from __future__ import annotations
@@ -21,7 +24,9 @@ import pandas as pd
 
 from backend.app.config import get_settings
 from backend.app.db import init_schema
+from backend.app.domain.imputation import METHODS
 from backend.app.domain.indicators import INDICATORS
+from backend.scripts.impute import ImputationResult, run_imputation
 from ml.forecasting import (
     DATE_COLUMN,
     INDICATOR_COLUMN,
@@ -125,7 +130,13 @@ def _nullable(value: Any) -> Any:
     return None if pd.isna(value) else value
 
 
-def write_database(frame: pd.DataFrame, sites: pd.DataFrame, meta: dict, db_path: Path) -> None:
+def write_database(
+    frame: pd.DataFrame,
+    sites: pd.DataFrame,
+    meta: dict,
+    db_path: Path,
+    imputation: ImputationResult | None = None,
+) -> None:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_path = db_path.with_name(db_path.name + ".tmp")
     tmp_path.unlink(missing_ok=True)
@@ -150,8 +161,8 @@ def write_database(frame: pd.DataFrame, sites: pd.DataFrame, meta: dict, db_path
             ],
         )
         conn.executemany(
-            "INSERT INTO measurements (site_id, date, indicator, value, raw_value, quality_flag, "
-            "is_imputed) VALUES (?, ?, ?, ?, ?, ?, 0)",
+            "INSERT INTO measurements (site_id, date, indicator, value, raw_value, quality_flag) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
             [
                 (
                     r.site_id,
@@ -166,6 +177,8 @@ def write_database(frame: pd.DataFrame, sites: pd.DataFrame, meta: dict, db_path
                 ].itertuples(index=False)
             ],
         )
+        if imputation is not None:
+            _write_imputation(conn, imputation)
         conn.executemany(
             "INSERT INTO dataset_meta (key, value) VALUES (?, ?)",
             [(key, str(value)) for key, value in meta.items()],
@@ -177,9 +190,26 @@ def write_database(frame: pd.DataFrame, sites: pd.DataFrame, meta: dict, db_path
     os.replace(tmp_path, db_path)
 
 
-def run_etl(csv_path: Path, db_path: Path) -> dict:
+def _write_imputation(conn: sqlite3.Connection, result: ImputationResult) -> None:
+    conn.executemany(
+        "INSERT INTO imputed_values (site_id, date, indicator, value, method, gap_weeks) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        result.imputed.itertuples(index=False, name=None),
+    )
+    conn.executemany(
+        "INSERT INTO imputation_eval (indicator, method, gap_weeks, n, mae, rmse, nmae) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        [
+            (r.indicator, r.method, r.gap_weeks, r.n, r.mae, r.rmse, r.nmae)
+            for r in result.evaluation
+        ],
+    )
+
+
+def run_etl(csv_path: Path, db_path: Path, impute: bool = True, method: str | None = None) -> dict:
     frame = read_weekly_csv(csv_path)
     sites = build_sites(frame)
+    imputation = run_imputation(frame, method) if impute else None
     counts = frame["quality_flag"].value_counts()
     meta = {
         "file_name": csv_path.name,
@@ -194,22 +224,43 @@ def run_etl(csv_path: Path, db_path: Path) -> dict:
         "n_suspect": int(counts.get("suspect", 0)),
         "n_invalid": int(counts.get("invalid", 0)),
     }
-    write_database(frame, sites, meta, db_path)
+    if imputation is not None:
+        meta |= {
+            "impute_max_gap_weeks": imputation.max_gap_weeks,
+            "impute_methods": json.dumps(imputation.methods, sort_keys=True),
+            "n_imputed": len(imputation.imputed),
+        }
+    write_database(frame, sites, meta, db_path, imputation)
     by_indicator = (
         frame.groupby(["indicator", "quality_flag"]).size().unstack(fill_value=0).to_dict("index")
     )
-    return {**meta, "db_path": str(db_path), "flags_by_indicator": by_indicator}
+    summary = {**meta, "db_path": str(db_path), "flags_by_indicator": by_indicator}
+    if imputation is not None:
+        summary["imputed_by_indicator"] = (
+            imputation.imputed.groupby("indicator").size().to_dict()
+            if not imputation.imputed.empty
+            else {}
+        )
+    return summary
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Load weekly.csv into the API SQLite database.")
     parser.add_argument("--csv", type=Path, default=DEFAULT_CSV)
     parser.add_argument("--db", type=Path, default=None, help="Default: WATERDASH_DB_PATH")
+    parser.add_argument("--no-impute", action="store_true", help="Skip gap filling.")
+    parser.add_argument(
+        "--impute-method",
+        choices=METHODS,
+        default=None,
+        help="Force one method for all indicators (default: best per indicator by evaluation).",
+    )
     args = parser.parse_args()
     if not args.csv.is_file():
         parser.error(f"{args.csv} not found; run `python -m backend.scripts.download_data` first.")
     db_path = args.db or get_settings().db_path
-    print(json.dumps(run_etl(args.csv, db_path), indent=2, default=str))
+    summary = run_etl(args.csv, db_path, impute=not args.no_impute, method=args.impute_method)
+    print(json.dumps(summary, indent=2, default=str))
 
 
 if __name__ == "__main__":

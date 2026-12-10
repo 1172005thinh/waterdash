@@ -11,9 +11,16 @@ ValueFlag = Literal["ok", "suspect", "invalid", "missing"]
 
 
 class IndicatorValue(BaseModel):
-    value: float | None = Field(description="Cleaned value; null when invalid or missing.")
-    quality_flag: ValueFlag
+    value: float | None = Field(
+        description="Real (cleaned) or gap-filled value; null when nothing usable exists."
+    )
+    quality_flag: ValueFlag = Field(
+        description="Quality of the real measurement; for filled values, why filling was needed."
+    )
     is_imputed: bool
+    impute_method: str | None = Field(
+        default=None, description="Gap-filling method when is_imputed is true."
+    )
 
 
 class SiteOut(BaseModel):
