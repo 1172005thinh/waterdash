@@ -42,6 +42,8 @@ PROMPT.md
 [Tt]emp/
 *.txt
 .venv/
+/data/raw/
+/ml/artifacts/
 
 # KEEP
 
