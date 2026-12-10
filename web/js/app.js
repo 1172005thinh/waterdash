@@ -8,6 +8,21 @@ import { alertRowHtml, escapeHtml, renderEmptyState, showToast } from "./ui.js";
 const THEME_CYCLE = ["auto", "light", "dark"];
 
 let drawerAlertFilter = "all";
+let lastDrawerOpener = null;
+let lastHealthOk = null;
+
+function safeHttpUrl(url) {
+  return typeof url === "string" && /^https?:\/\//i.test(url.trim()) ? url.trim() : null;
+}
+
+function updateHealthSrAndTitle() {
+  const healthPill = document.getElementById("health-pill");
+  const healthSr = document.getElementById("health-sr");
+  if (lastHealthOk === null) return;
+  const label = lastHealthOk ? t("header.healthOk") : t("header.healthErr");
+  healthPill?.setAttribute("title", label);
+  if (healthSr) healthSr.textContent = label;
+}
 
 function updateThemeButton() {
   const { theme } = getState();
@@ -44,6 +59,8 @@ function updateHeaderTexts() {
     bellBtn.setAttribute("title", t("header.alerts"));
     bellBtn.setAttribute("aria-label", t("header.alerts"));
   }
+
+  updateHealthSrAndTitle();
 }
 
 function updateAlertsBadge(alertsRes) {
@@ -74,15 +91,50 @@ function renderDrawerBody() {
     : renderEmptyState("checkCircle", t("alerts.empty"));
 }
 
-function openAlertsDrawer() {
+function setBackgroundInert(isInert) {
+  document.querySelectorAll("body > header, body > main, body > footer").forEach((el) => {
+    el.inert = isInert;
+    if (isInert) {
+      el.setAttribute("aria-hidden", "true");
+    } else {
+      el.removeAttribute("aria-hidden");
+    }
+  });
+}
+
+function getDrawerFocusable(drawer) {
+  const selector = [
+    "a[href]",
+    "button:not([disabled])",
+    "input:not([disabled])",
+    "select:not([disabled])",
+    "textarea:not([disabled])",
+    '[tabindex]:not([tabindex="-1"])',
+  ].join(",");
+  return [...drawer.querySelectorAll(selector)].filter(
+    (el) => !el.hasAttribute("disabled") && el.getClientRects().length > 0
+  );
+}
+
+function openAlertsDrawer(opener = null) {
   const drawer = document.getElementById("alerts-drawer");
   const backdrop = document.getElementById("drawer-backdrop");
   const bellBtn = document.getElementById("alerts-bell-btn");
   if (!drawer || !backdrop) return;
 
+  if (drawer.classList.contains("hidden")) {
+    lastDrawerOpener =
+      opener instanceof HTMLElement
+        ? opener
+        : document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+  }
+
   renderDrawerBody();
   drawer.classList.remove("hidden");
   backdrop.classList.remove("hidden");
+  setBackgroundInert(true);
   bellBtn?.setAttribute("aria-expanded", "true");
   document.getElementById("drawer-close-btn")?.focus();
 }
@@ -91,11 +143,20 @@ function closeAlertsDrawer() {
   const drawer = document.getElementById("alerts-drawer");
   const backdrop = document.getElementById("drawer-backdrop");
   const bellBtn = document.getElementById("alerts-bell-btn");
-  if (!drawer || !backdrop) return;
+  if (!drawer || !backdrop || drawer.classList.contains("hidden")) return;
 
   drawer.classList.add("hidden");
   backdrop.classList.add("hidden");
+  setBackgroundInert(false);
   bellBtn?.setAttribute("aria-expanded", "false");
+
+  const target = lastDrawerOpener;
+  lastDrawerOpener = null;
+  if (target && target.isConnected) {
+    target.focus();
+  } else {
+    bellBtn?.focus();
+  }
 }
 
 async function hydrateAppChrome() {
@@ -108,16 +169,16 @@ async function hydrateAppChrome() {
     ]);
 
     const healthDot = document.getElementById("health-dot");
-    const healthPill = document.getElementById("health-pill");
     if (health && health.status === "ok" && health.database === "ok") {
+      lastHealthOk = true;
       healthDot?.classList.add("ok");
       healthDot?.classList.remove("error");
-      healthPill?.setAttribute("title", t("header.healthOk"));
     } else {
+      lastHealthOk = false;
       healthDot?.classList.add("error");
       healthDot?.classList.remove("ok");
-      healthPill?.setAttribute("title", t("header.healthErr"));
     }
+    updateHealthSrAndTitle();
 
     if (dataset) {
       setRuntime({ dataset });
@@ -128,7 +189,8 @@ async function hydrateAppChrome() {
       if (citeEl && dataset.citation) citeEl.textContent = dataset.citation;
 
       const doiEl = document.getElementById("footer-doi-link");
-      if (doiEl && dataset.url) doiEl.setAttribute("href", dataset.url);
+      const safeDatasetUrl = safeHttpUrl(dataset.url);
+      if (doiEl && safeDatasetUrl) doiEl.setAttribute("href", safeDatasetUrl);
 
       const licEl = document.getElementById("footer-license-pill");
       if (licEl && dataset.license_note) licEl.setAttribute("title", dataset.license_note);
@@ -137,9 +199,12 @@ async function hydrateAppChrome() {
     if (indRes) {
       setRuntime({ indicators: indRes });
       const stdEl = document.getElementById("footer-standard-link");
-      if (stdEl && indRes.standard?.url) {
-        stdEl.setAttribute("href", indRes.standard.url);
+      const safeStdUrl = safeHttpUrl(indRes.standard?.url);
+      if (stdEl && safeStdUrl) {
+        stdEl.setAttribute("href", safeStdUrl);
         stdEl.setAttribute("title", indRes.standard.name || "GB 3838-2002");
+      } else if (stdEl && indRes.standard?.name) {
+        stdEl.setAttribute("title", indRes.standard.name);
       }
     }
 
@@ -172,7 +237,8 @@ function bootstrap() {
     setPrefs({ lang: next });
   });
 
-  document.getElementById("alerts-bell-btn")?.addEventListener("click", openAlertsDrawer);
+  const bellBtn = document.getElementById("alerts-bell-btn");
+  bellBtn?.addEventListener("click", () => openAlertsDrawer(bellBtn));
   document.getElementById("drawer-close-btn")?.addEventListener("click", closeAlertsDrawer);
   document.getElementById("drawer-backdrop")?.addEventListener("click", closeAlertsDrawer);
 
@@ -181,7 +247,9 @@ function bootstrap() {
     if (!btn) return;
     drawerAlertFilter = btn.getAttribute("data-alert-filter");
     document.querySelectorAll("#drawer-filters [data-alert-filter]").forEach((el) => {
-      el.classList.toggle("active", el === btn);
+      const isActive = el === btn;
+      el.classList.toggle("active", isActive);
+      el.setAttribute("aria-pressed", String(isActive));
     });
     renderDrawerBody();
   });
@@ -194,8 +262,32 @@ function bootstrap() {
   });
 
   document.addEventListener("keydown", (e) => {
+    const drawer = document.getElementById("alerts-drawer");
+    if (!drawer || drawer.classList.contains("hidden")) return;
+
     if (e.key === "Escape") {
+      e.preventDefault();
       closeAlertsDrawer();
+      return;
+    }
+
+    if (e.key === "Tab") {
+      const focusables = getDrawerFocusable(drawer);
+      if (!focusables.length) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey) {
+        if (document.activeElement === first || !drawer.contains(document.activeElement)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (document.activeElement === last || !drawer.contains(document.activeElement)) {
+        e.preventDefault();
+        first.focus();
+      }
     }
   });
 

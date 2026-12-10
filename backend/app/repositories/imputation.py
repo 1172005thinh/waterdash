@@ -44,19 +44,22 @@ def list_latest_imputed_for_sites(
     site_ids: Sequence[str],
 ) -> dict[str, list[dict]]:
     """Latest week's gap-filled cells (matching sites.last_date) grouped by site_id."""
-    if not site_ids:
+    unique_ids = list(dict.fromkeys(site_ids))
+    if not unique_ids:
         return {}
-    placeholders = ", ".join("?" for _ in site_ids)
-    sql = (
-        "SELECT i.site_id, i.date, i.indicator, i.value, i.method, i.gap_weeks "
-        "FROM imputed_values i "
-        "JOIN sites s ON i.site_id = s.site_id AND i.date = s.last_date "
-        f"WHERE i.site_id IN ({placeholders}) "
-        "ORDER BY i.site_id, i.indicator"
-    )
     grouped: dict[str, list[dict]] = {}
-    for row in conn.execute(sql, list(site_ids)):
-        grouped.setdefault(row["site_id"], []).append(dict(row))
+    for start in range(0, len(unique_ids), _PAIR_BATCH_SIZE):
+        batch = unique_ids[start : start + _PAIR_BATCH_SIZE]
+        placeholders = ", ".join("?" for _ in batch)
+        sql = (
+            "SELECT i.site_id, i.date, i.indicator, i.value, i.method, i.gap_weeks "
+            "FROM imputed_values i "
+            "JOIN sites s ON i.site_id = s.site_id AND i.date = s.last_date "
+            f"WHERE i.site_id IN ({placeholders}) "
+            "ORDER BY i.site_id, i.indicator"
+        )
+        for row in conn.execute(sql, batch):
+            grouped.setdefault(row["site_id"], []).append(dict(row))
     return grouped
 
 

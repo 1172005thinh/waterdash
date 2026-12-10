@@ -18,7 +18,7 @@ FROM base AS api
 RUN useradd --create-home --shell /bin/sh waterdash
 COPY backend/ backend/
 COPY ml/ ml/
-RUN mkdir -p /data && chown -R waterdash:waterdash /app /data
+RUN mkdir -p /data && chown waterdash:waterdash /data
 USER waterdash
 EXPOSE 8000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \

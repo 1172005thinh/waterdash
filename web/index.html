@@ -66,8 +66,9 @@
           aria-live="polite"
           title="API & database health"
         >
-          <span class="health-dot" id="health-dot"></span>
+          <span class="health-dot" id="health-dot" aria-hidden="true"></span>
           <span class="health-label mono" id="health-label">API</span>
+          <span class="sr-only" id="health-sr">Checking</span>
         </div>
 
         <button
@@ -173,9 +174,9 @@
     </div>
 
     <div class="drawer-filters" id="drawer-filters">
-      <button type="button" class="chip active" data-alert-filter="all" data-i18n="alerts.all">All</button>
-      <button type="button" class="chip" data-alert-filter="worse_than_iii">&gt; III</button>
-      <button type="button" class="chip" data-alert-filter="class_drop" data-i18n="alerts.drop">Drop</button>
+      <button type="button" class="chip active" data-alert-filter="all" aria-pressed="true" data-i18n="alerts.all">All</button>
+      <button type="button" class="chip" data-alert-filter="worse_than_iii" aria-pressed="false">&gt; III</button>
+      <button type="button" class="chip" data-alert-filter="class_drop" aria-pressed="false" data-i18n="alerts.drop">Drop</button>
     </div>
 
     <div id="drawer-body" class="drawer-body"></div>

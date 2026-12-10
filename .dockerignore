@@ -24,4 +24,7 @@ CHECKLIST.md
 PROMPT.md
 *.md
 !README.md
+*.pem
+*.key
+deploy/nginx/certs/
 .env

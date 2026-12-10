@@ -105,7 +105,7 @@ export async function mountOverview(container, ctx) {
             </div>
           </div>
 
-          <div class="kpi-card glass clickable" id="kpi-alerts-card" role="button" tabindex="0" title="${escapeHtml(t("kpi.alertsTip"))}">
+          <button type="button" id="kpi-alerts-card" class="glass kpi-card kpi-card--btn" aria-controls="alerts-drawer" title="${escapeHtml(t("kpi.alertsTip"))}">
             <div class="kpi-icon-wrap ${alertCrit > 0 ? "danger" : "warn"}">${icon("alertTriangle", 22)}</div>
             <div class="kpi-body">
               <div class="kpi-value">${escapeHtml(alertTotal)}</div>
@@ -114,7 +114,7 @@ export async function mountOverview(container, ctx) {
                 <span class="kpi-sub">${escapeHtml(t("kpi.criticalShort", { n: alertCrit }))}</span>
               </div>
             </div>
-          </div>
+          </button>
         </section>
 
         <section class="overview-grid">
@@ -134,6 +134,7 @@ export async function mountOverview(container, ctx) {
                   type="button"
                   id="bbox-select-btn"
                   class="btn btn-sm ${selecting ? "btn-primary" : ""}"
+                  aria-pressed="${selecting ? "true" : "false"}"
                   title="${escapeHtml(t("overview.drawingTip"))}"
                 >
                   ${icon("crop", 14)}
@@ -201,16 +202,9 @@ export async function mountOverview(container, ctx) {
     `;
 
     const kpiAlerts = document.getElementById("kpi-alerts-card");
-    kpiAlerts?.addEventListener("click", () => ctx.openAlertsDrawer());
-    kpiAlerts?.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        ctx.openAlertsDrawer();
-      }
-    });
-    document
-      .getElementById("overview-all-alerts-btn")
-      ?.addEventListener("click", () => ctx.openAlertsDrawer());
+    kpiAlerts?.addEventListener("click", () => ctx.openAlertsDrawer(kpiAlerts));
+    const allAlertsBtn = document.getElementById("overview-all-alerts-btn");
+    allAlertsBtn?.addEventListener("click", () => ctx.openAlertsDrawer(allAlertsBtn));
 
     document.getElementById("bbox-select-btn")?.addEventListener("click", () => {
       selecting = !selecting;
@@ -229,6 +223,7 @@ export async function mountOverview(container, ctx) {
     const btn = document.getElementById("bbox-select-btn");
     if (btn) {
       btn.classList.toggle("btn-primary", selecting);
+      btn.setAttribute("aria-pressed", String(selecting));
     }
     if (mapEl) {
       mapEl.classList.toggle("selecting", selecting);

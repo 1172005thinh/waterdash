@@ -38,10 +38,12 @@
   /* Semantic status */
   --ok: #15803d;
   --ok-bg: rgba(22, 163, 74, 0.13);
-  --warn: #b45309;
+  --warn: #92400e;
   --warn-bg: rgba(245, 158, 11, 0.16);
   --danger: #b91c1c;
   --danger-bg: rgba(220, 38, 38, 0.13);
+  --danger-badge-bg: #dc2626;
+  --danger-badge-fg: #ffffff;
 
   /* GB 3838-2002 classes (light mode, >= 4.5:1 text contrast on badge bg) */
   --class-I-fg: #0369a1;
@@ -56,7 +58,7 @@
   --class-III-bg: #dcfce7;
   --class-III-solid: #16a34a;
 
-  --class-IV-fg: #a16207;
+  --class-IV-fg: #854d0e;
   --class-IV-bg: #fef3c7;
   --class-IV-solid: #d97706;
 
@@ -109,6 +111,8 @@
   --warn-bg: rgba(251, 191, 36, 0.18);
   --danger: #f87171;
   --danger-bg: rgba(248, 113, 113, 0.18);
+  --danger-badge-bg: #f87171;
+  --danger-badge-fg: #071920;
 
   --class-I-fg: #7dd3fc;
   --class-I-bg: rgba(56, 189, 248, 0.18);

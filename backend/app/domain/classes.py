@@ -44,8 +44,8 @@ def classify_indicator(code: str, value: float) -> ClassLabel:
     spec = INDICATORS.get(code)
     if spec is None:
         raise ValueError(f"Unknown indicator {code!r}")
-    if math.isnan(value):
-        raise ValueError(f"Cannot classify NaN value for indicator {code!r}")
+    if not math.isfinite(value):
+        raise ValueError(f"Cannot classify non-finite value for indicator {code!r}")
 
     if spec.comparison == "within_range":
         assert spec.allowed_range is not None

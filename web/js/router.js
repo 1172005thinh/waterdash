@@ -11,7 +11,13 @@ export function parseRoute(hash) {
     return { name: "overview", nav: "overview", params: {} };
   }
   if (parts[0] === "sites" && parts[1]) {
-    return { name: "siteDetail", nav: "sites", params: { siteId: decodeURIComponent(parts[1]) } };
+    let siteId = parts[1];
+    try {
+      siteId = decodeURIComponent(parts[1]);
+    } catch {
+      // Keep raw segment if malformed percent-encoding appears in hash.
+    }
+    return { name: "siteDetail", nav: "sites", params: { siteId } };
   }
   if (parts[0] === "sites") {
     return { name: "sites", nav: "sites", params: {} };
@@ -29,12 +35,21 @@ export function createRouter(viewContainer, { openAlertsDrawer }) {
   let currentHandle = null;
   let currentAbort = null;
   let currentCtx = null;
+  let isInitialNavigation = true;
 
   async function navigate() {
+    const shouldFocusView = !isInitialNavigation;
+    isInitialNavigation = false;
     const route = parseRoute(window.location.hash);
 
     document.querySelectorAll(".nav-tab[data-route]").forEach((el) => {
-      el.classList.toggle("active", el.getAttribute("data-route") === route.nav);
+      const isActive = el.getAttribute("data-route") === route.nav;
+      el.classList.toggle("active", isActive);
+      if (isActive) {
+        el.setAttribute("aria-current", "page");
+      } else {
+        el.removeAttribute("aria-current");
+      }
     });
 
     if (currentAbort) currentAbort.abort();
@@ -68,7 +83,9 @@ export function createRouter(viewContainer, { openAlertsDrawer }) {
       currentHandle = await mountSettings(viewContainer, ctx);
     }
 
-    viewContainer.focus({ preventScroll: true });
+    if (shouldFocusView) {
+      viewContainer.focus({ preventScroll: true });
+    }
   }
 
   function start() {

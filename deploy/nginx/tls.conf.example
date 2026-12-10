@@ -1,15 +1,20 @@
 # Example TLS reverse proxy configuration for hungthinhcloud deployment.
 # Mount TLS certificates into /etc/nginx/certs/ and replace server_name.
 
+limit_req_zone $binary_remote_addr zone=api:10m rate=20r/s;
+
 server {
     listen 80;
     server_name waterdash.example.org;
+    server_tokens off;
     return 301 https://$host$request_uri;
 }
 
 server {
-    listen 443 ssl http2;
+    listen 443 ssl;
+    http2 on;
     server_name waterdash.example.org;
+    server_tokens off;
 
     ssl_certificate     /etc/nginx/certs/fullchain.pem;
     ssl_certificate_key /etc/nginx/certs/privkey.pem;
@@ -25,14 +30,17 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
 
     location /api/ {
+        limit_req zone=api burst=40 nodelay;
         proxy_pass http://api:8000/api/;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 60s;
     }
 
     location / {

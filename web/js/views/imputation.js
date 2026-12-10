@@ -98,7 +98,7 @@ export async function mountImputation(container, ctx) {
           <div class="chip-group" id="imp-ind-chips">
             ${INDICATORS.map(
               (c) =>
-                `<button type="button" class="chip mono ${selectedIndicator === c ? "active" : ""}" data-ind="${escapeHtml(c)}">${escapeHtml(c)}</button>`
+                `<button type="button" class="chip mono ${selectedIndicator === c ? "active" : ""}" data-ind="${escapeHtml(c)}" aria-pressed="${selectedIndicator === c ? "true" : "false"}">${escapeHtml(c)}</button>`
             ).join("")}
           </div>
 
@@ -110,7 +110,7 @@ export async function mountImputation(container, ctx) {
             ${["mae", "rmse", "nmae"]
               .map(
                 (m) =>
-                  `<button type="button" class="chip mono ${metric === m ? "active" : ""}" data-metric="${m}">${m.toUpperCase()}</button>`
+                  `<button type="button" class="chip mono ${metric === m ? "active" : ""}" data-metric="${m}" aria-pressed="${metric === m ? "true" : "false"}">${m.toUpperCase()}</button>`
               )
               .join("")}
           </div>
@@ -142,12 +142,12 @@ export async function mountImputation(container, ctx) {
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>${escapeHtml(t("imputation.colGap"))}</th>
-                    <th>${escapeHtml(t("imputation.colMethod"))}</th>
-                    <th>${escapeHtml(t("imputation.colN"))}</th>
-                    <th class="mono">MAE</th>
-                    <th class="mono">RMSE</th>
-                    <th class="mono">NMAE</th>
+                    <th scope="col">${escapeHtml(t("imputation.colGap"))}</th>
+                    <th scope="col">${escapeHtml(t("imputation.colMethod"))}</th>
+                    <th scope="col">${escapeHtml(t("imputation.colN"))}</th>
+                    <th scope="col" class="mono">MAE</th>
+                    <th scope="col" class="mono">RMSE</th>
+                    <th scope="col" class="mono">NMAE</th>
                   </tr>
                 </thead>
                 <tbody>

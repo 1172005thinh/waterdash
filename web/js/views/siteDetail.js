@@ -23,7 +23,10 @@ const PAGE_SIZE = 25;
 function shiftYears(isoDate, yearsDelta) {
   if (!isoDate) return "";
   const [y, m, d] = isoDate.split("-").map(Number);
-  return `${y + yearsDelta}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+  const targetYear = y + yearsDelta;
+  const isLeap = (targetYear % 4 === 0 && targetYear % 100 !== 0) || targetYear % 400 === 0;
+  const safeDay = m === 2 && d === 29 && !isLeap ? 28 : d;
+  return `${targetYear}-${String(m).padStart(2, "0")}-${String(safeDay).padStart(2, "0")}`;
 }
 
 export async function mountSiteDetail(container, ctx, siteId) {
@@ -184,7 +187,8 @@ export async function mountSiteDetail(container, ctx, siteId) {
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
                 <h1 class="hero-title">${escapeHtml(site.name)}</h1>
                 <span class="pill mono">#${escapeHtml(site.site_id)}</span>
-                <span class="active-dot ${site.is_active ? "" : "inactive"}" title="${escapeHtml(site.is_active ? t("common.active") : t("common.inactive"))}"></span>
+                <span class="active-dot ${site.is_active ? "" : "inactive"}" title="${escapeHtml(site.is_active ? t("common.active") : t("common.inactive"))}" aria-hidden="true"></span>
+                <span class="sr-only">${escapeHtml(site.is_active ? t("common.active") : t("common.inactive"))}</span>
               </div>
               <div class="hero-sub">
                 <span class="mono">${icon("compass", 13)} ${escapeHtml(Number(site.latitude).toFixed(3))}°N, ${escapeHtml(Number(site.longitude).toFixed(3))}°E</span>
@@ -217,11 +221,11 @@ export async function mountSiteDetail(container, ctx, siteId) {
 
         <section class="card glass toolbar">
           <div class="chip-group" id="detail-presets">
-            <button type="button" class="chip ${activePreset === "all" ? "active" : ""}" data-preset="all">${escapeHtml(t("detail.presetAll"))}</button>
-            <button type="button" class="chip ${activePreset === "3y" ? "active" : ""}" data-preset="3y">${escapeHtml(t("detail.preset3y"))}</button>
-            <button type="button" class="chip ${activePreset === "1y" ? "active" : ""}" data-preset="1y">${escapeHtml(t("detail.preset1y"))}</button>
-            <button type="button" class="chip ${activePreset === "2016" ? "active" : ""}" data-preset="2016">${escapeHtml(t("detail.preset2016"))}</button>
-            <button type="button" class="chip ${activePreset === "2018" ? "active" : ""}" data-preset="2018">${escapeHtml(t("detail.preset2018"))}</button>
+            <button type="button" class="chip ${activePreset === "all" ? "active" : ""}" data-preset="all" aria-pressed="${activePreset === "all" ? "true" : "false"}">${escapeHtml(t("detail.presetAll"))}</button>
+            <button type="button" class="chip ${activePreset === "3y" ? "active" : ""}" data-preset="3y" aria-pressed="${activePreset === "3y" ? "true" : "false"}">${escapeHtml(t("detail.preset3y"))}</button>
+            <button type="button" class="chip ${activePreset === "1y" ? "active" : ""}" data-preset="1y" aria-pressed="${activePreset === "1y" ? "true" : "false"}">${escapeHtml(t("detail.preset1y"))}</button>
+            <button type="button" class="chip ${activePreset === "2016" ? "active" : ""}" data-preset="2016" aria-pressed="${activePreset === "2016" ? "true" : "false"}">${escapeHtml(t("detail.preset2016"))}</button>
+            <button type="button" class="chip ${activePreset === "2018" ? "active" : ""}" data-preset="2018" aria-pressed="${activePreset === "2018" ? "true" : "false"}">${escapeHtml(t("detail.preset2018"))}</button>
           </div>
 
           <div class="chip-group">
@@ -232,6 +236,7 @@ export async function mountSiteDetail(container, ctx, siteId) {
               type="button"
               id="detail-real-only"
               class="chip ${!includeImputed ? "active" : ""}"
+              aria-pressed="${!includeImputed ? "true" : "false"}"
               title="${escapeHtml(t("detail.realOnlyTip"))}"
             >
               ${icon(includeImputed ? "eye" : "eyeOff", 14)}
@@ -646,14 +651,14 @@ export async function mountSiteDetail(container, ctx, siteId) {
         <table class="data-table">
           <thead>
             <tr>
-              <th>${escapeHtml(t("detail.colDate"))}</th>
-              <th>${escapeHtml(t("detail.colFlag"))}</th>
-              <th>${escapeHtml(t("sites.colClass"))}</th>
-              <th>${escapeHtml(t("sites.colDeciding"))}</th>
-              <th class="mono">CODMn</th>
-              <th class="mono">NH4N</th>
-              <th class="mono">DO</th>
-              <th class="mono">pH</th>
+              <th scope="col">${escapeHtml(t("detail.colDate"))}</th>
+              <th scope="col">${escapeHtml(t("detail.colFlag"))}</th>
+              <th scope="col">${escapeHtml(t("sites.colClass"))}</th>
+              <th scope="col">${escapeHtml(t("sites.colDeciding"))}</th>
+              <th scope="col" class="mono">CODMn</th>
+              <th scope="col" class="mono">NH4N</th>
+              <th scope="col" class="mono">DO</th>
+              <th scope="col" class="mono">pH</th>
             </tr>
           </thead>
           <tbody>

@@ -90,29 +90,22 @@ export async function mountSites(container, ctx) {
     return sortAsc ? icon("chevronUp", 13) : icon("chevronDown", 13);
   }
 
-  function render() {
-    const { bbox } = getState();
-    const rows = getFilteredSorted();
+  function ariaSortAttr(key) {
+    if (sortKey !== key) return "none";
+    return sortAsc ? "ascending" : "descending";
+  }
 
-    const classChips = [
-      `<button type="button" class="chip ${classFilter === "all" ? "active" : ""}" data-cls="all">${escapeHtml(t("common.all"))}</button>`,
-      ...CLASS_ORDER.map((c) => {
-        const active = classFilter === c ? "active" : "";
-        return `<button type="button" class="chip ${active}" data-cls="${escapeHtml(c)}">${escapeHtml(formatClass(c))}</button>`;
-      }),
-    ].join("");
-
-    const rowsHtml = rows.length
-      ? rows
-          .map(
-            (s) => `
-          <tr class="clickable" data-site-id="${escapeHtml(s.site_id)}" tabindex="0">
+  function siteRowHtml(s) {
+    const statusLabel = s.is_active ? t("common.active") : t("common.inactive");
+    return `
+          <tr class="clickable" data-site-id="${escapeHtml(s.site_id)}">
             <td>
               <div style="font-weight:600">${escapeHtml(s.name)}</div>
               <div class="mono" style="font-size:0.75rem;color:var(--text-muted)">#${escapeHtml(s.site_id)}</div>
             </td>
             <td>
-              <span class="active-dot ${s.is_active ? "" : "inactive"}" title="${escapeHtml(s.is_active ? t("common.active") : t("common.inactive"))}"></span>
+              <span class="active-dot ${s.is_active ? "" : "inactive"}" title="${escapeHtml(statusLabel)}" aria-hidden="true"></span>
+              <span class="sr-only">${escapeHtml(statusLabel)}</span>
             </td>
             <td>${classBadge(s.latest_class, s.latest_class_estimated)}</td>
             <td class="mono">${escapeHtml(s.latest_deciding_indicator || "—")}</td>
@@ -124,9 +117,23 @@ export async function mountSites(container, ctx) {
               </a>
             </td>
           </tr>
-        `
-          )
-          .join("")
+        `;
+  }
+
+  function render() {
+    const { bbox } = getState();
+    const rows = getFilteredSorted();
+
+    const classChips = [
+      `<button type="button" class="chip ${classFilter === "all" ? "active" : ""}" data-cls="all" aria-pressed="${classFilter === "all" ? "true" : "false"}">${escapeHtml(t("common.all"))}</button>`,
+      ...CLASS_ORDER.map((c) => {
+        const isActive = classFilter === c;
+        return `<button type="button" class="chip ${isActive ? "active" : ""}" data-cls="${escapeHtml(c)}" aria-pressed="${isActive ? "true" : "false"}">${escapeHtml(formatClass(c))}</button>`;
+      }),
+    ].join("");
+
+    const rowsHtml = rows.length
+      ? rows.map(siteRowHtml).join("")
       : `<tr><td colspan="7">${renderEmptyState("search", t("sites.empty"))}</td></tr>`;
 
     container.innerHTML = `
@@ -152,7 +159,7 @@ export async function mountSites(container, ctx) {
                      <button type="button" class="btn btn-sm" id="sites-bbox-reset">${icon("rotateCcw", 13)} ${escapeHtml(t("common.reset"))}</button>`
                   : ""
               }
-              <button type="button" class="chip ${activeOnly ? "active" : ""}" id="sites-active-toggle">
+              <button type="button" class="chip ${activeOnly ? "active" : ""}" id="sites-active-toggle" aria-pressed="${activeOnly ? "true" : "false"}">
                 ${icon("activity", 13)}
                 <span>${escapeHtml(t("sites.activeOnly"))}</span>
               </button>
@@ -170,13 +177,13 @@ export async function mountSites(container, ctx) {
             <table class="data-table">
               <thead>
                 <tr>
-                  <th><button type="button" class="sort-btn" data-sort="name">${escapeHtml(t("sites.colSite"))} ${sortIcon("name")}</button></th>
-                  <th><button type="button" class="sort-btn" data-sort="is_active">${escapeHtml(t("sites.colStatus"))} ${sortIcon("is_active")}</button></th>
-                  <th><button type="button" class="sort-btn" data-sort="latest_class">${escapeHtml(t("sites.colClass"))} ${sortIcon("latest_class")}</button></th>
-                  <th>${escapeHtml(t("sites.colDeciding"))}</th>
-                  <th><button type="button" class="sort-btn" data-sort="last_date">${escapeHtml(t("sites.colLastDate"))} ${sortIcon("last_date")}</button></th>
-                  <th><button type="button" class="sort-btn" data-sort="n_weeks">${escapeHtml(t("sites.colWeeks"))} ${sortIcon("n_weeks")}</button></th>
-                  <th></th>
+                  <th scope="col" aria-sort="${ariaSortAttr("name")}"><button type="button" class="sort-btn" data-sort="name">${escapeHtml(t("sites.colSite"))} ${sortIcon("name")}</button></th>
+                  <th scope="col" aria-sort="${ariaSortAttr("is_active")}"><button type="button" class="sort-btn" data-sort="is_active">${escapeHtml(t("sites.colStatus"))} ${sortIcon("is_active")}</button></th>
+                  <th scope="col" aria-sort="${ariaSortAttr("latest_class")}"><button type="button" class="sort-btn" data-sort="latest_class">${escapeHtml(t("sites.colClass"))} ${sortIcon("latest_class")}</button></th>
+                  <th scope="col">${escapeHtml(t("sites.colDeciding"))}</th>
+                  <th scope="col" aria-sort="${ariaSortAttr("last_date")}"><button type="button" class="sort-btn" data-sort="last_date">${escapeHtml(t("sites.colLastDate"))} ${sortIcon("last_date")}</button></th>
+                  <th scope="col" aria-sort="${ariaSortAttr("n_weeks")}"><button type="button" class="sort-btn" data-sort="n_weeks">${escapeHtml(t("sites.colWeeks"))} ${sortIcon("n_weeks")}</button></th>
+                  <th scope="col"><span class="sr-only">${escapeHtml(t("sites.colAction"))}</span></th>
                 </tr>
               </thead>
               <tbody id="sites-tbody">
@@ -234,30 +241,7 @@ export async function mountSites(container, ctx) {
     const rows = getFilteredSorted();
     if (countPill) countPill.textContent = `${rows.length} / ${allSites.length}`;
     tbody.innerHTML = rows.length
-      ? rows
-          .map(
-            (s) => `
-          <tr class="clickable" data-site-id="${escapeHtml(s.site_id)}" tabindex="0">
-            <td>
-              <div style="font-weight:600">${escapeHtml(s.name)}</div>
-              <div class="mono" style="font-size:0.75rem;color:var(--text-muted)">#${escapeHtml(s.site_id)}</div>
-            </td>
-            <td>
-              <span class="active-dot ${s.is_active ? "" : "inactive"}" title="${escapeHtml(s.is_active ? t("common.active") : t("common.inactive"))}"></span>
-            </td>
-            <td>${classBadge(s.latest_class, s.latest_class_estimated)}</td>
-            <td class="mono">${escapeHtml(s.latest_deciding_indicator || "—")}</td>
-            <td class="mono">${escapeHtml(s.last_date || "—")}</td>
-            <td class="mono">${escapeHtml(s.n_weeks)}</td>
-            <td>
-              <a class="btn btn-sm" href="#/sites/${encodeURIComponent(s.site_id)}" aria-label="${escapeHtml(s.name)}">
-                ${icon("arrowRight", 14)}
-              </a>
-            </td>
-          </tr>
-        `
-          )
-          .join("")
+      ? rows.map(siteRowHtml).join("")
       : `<tr><td colspan="7">${renderEmptyState("search", t("sites.empty"))}</td></tr>`;
     bindRowNavigation();
   }
@@ -265,16 +249,9 @@ export async function mountSites(container, ctx) {
   function bindRowNavigation() {
     container.querySelectorAll("tbody tr[data-site-id]").forEach((tr) => {
       tr.addEventListener("click", (e) => {
-        if (e.target.closest("a")) return;
+        if (e.target.closest("a, button")) return;
         const id = tr.getAttribute("data-site-id");
         window.location.hash = `#/sites/${encodeURIComponent(id)}`;
-      });
-      tr.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          const id = tr.getAttribute("data-site-id");
-          window.location.hash = `#/sites/${encodeURIComponent(id)}`;
-        }
       });
     });
   }

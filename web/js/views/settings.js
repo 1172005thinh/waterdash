@@ -56,13 +56,13 @@ export async function mountSettings(container, ctx) {
           <div class="pref-row">
             <span class="pref-label">${icon("sun", 16)} ${escapeHtml(t("settings.theme"))}</span>
             <div class="chip-group" id="pref-theme">
-              <button type="button" class="chip ${prefs.theme === "auto" ? "active" : ""}" data-theme-val="auto">
+              <button type="button" class="chip ${prefs.theme === "auto" ? "active" : ""}" data-theme-val="auto" aria-pressed="${prefs.theme === "auto" ? "true" : "false"}">
                 ${icon("monitor", 13)} Auto
               </button>
-              <button type="button" class="chip ${prefs.theme === "light" ? "active" : ""}" data-theme-val="light">
+              <button type="button" class="chip ${prefs.theme === "light" ? "active" : ""}" data-theme-val="light" aria-pressed="${prefs.theme === "light" ? "true" : "false"}">
                 ${icon("sun", 13)} Light
               </button>
-              <button type="button" class="chip ${prefs.theme === "dark" ? "active" : ""}" data-theme-val="dark">
+              <button type="button" class="chip ${prefs.theme === "dark" ? "active" : ""}" data-theme-val="dark" aria-pressed="${prefs.theme === "dark" ? "true" : "false"}">
                 ${icon("moon", 13)} Dark
               </button>
             </div>
@@ -71,8 +71,8 @@ export async function mountSettings(container, ctx) {
           <div class="pref-row">
             <span class="pref-label">${icon("globe", 16)} ${escapeHtml(t("settings.lang"))}</span>
             <div class="chip-group" id="pref-lang">
-              <button type="button" class="chip ${prefs.lang === "en" ? "active" : ""}" data-lang-val="en">EN · English</button>
-              <button type="button" class="chip ${prefs.lang === "vi" ? "active" : ""}" data-lang-val="vi">VI · Tiếng Việt</button>
+              <button type="button" class="chip ${prefs.lang === "en" ? "active" : ""}" data-lang-val="en" aria-pressed="${prefs.lang === "en" ? "true" : "false"}">EN · English</button>
+              <button type="button" class="chip ${prefs.lang === "vi" ? "active" : ""}" data-lang-val="vi" aria-pressed="${prefs.lang === "vi" ? "true" : "false"}">VI · Tiếng Việt</button>
             </div>
           </div>
 
@@ -81,7 +81,7 @@ export async function mountSettings(container, ctx) {
             <div class="chip-group" id="pref-indicator">
               ${INDICATORS.map(
                 (code) =>
-                  `<button type="button" class="chip mono ${prefs.defaultIndicator === code ? "active" : ""}" data-ind-val="${escapeHtml(code)}">${escapeHtml(code)}</button>`
+                  `<button type="button" class="chip mono ${prefs.defaultIndicator === code ? "active" : ""}" data-ind-val="${escapeHtml(code)}" aria-pressed="${prefs.defaultIndicator === code ? "true" : "false"}">${escapeHtml(code)}</button>`
               ).join("")}
             </div>
           </div>
@@ -89,10 +89,10 @@ export async function mountSettings(container, ctx) {
           <div class="pref-row">
             <span class="pref-label">${icon("eye", 16)} ${escapeHtml(t("settings.includeImputed"))}</span>
             <div class="chip-group" id="pref-imputed">
-              <button type="button" class="chip ${prefs.includeImputed ? "active" : ""}" data-imp-val="true">
+              <button type="button" class="chip ${prefs.includeImputed ? "active" : ""}" data-imp-val="true" aria-pressed="${prefs.includeImputed ? "true" : "false"}">
                 ${icon("checkCircle", 13)} ON
               </button>
-              <button type="button" class="chip ${!prefs.includeImputed ? "active" : ""}" data-imp-val="false">
+              <button type="button" class="chip ${!prefs.includeImputed ? "active" : ""}" data-imp-val="false" aria-pressed="${!prefs.includeImputed ? "true" : "false"}">
                 ${icon("eyeOff", 13)} OFF
               </button>
             </div>
@@ -117,9 +117,9 @@ export async function mountSettings(container, ctx) {
           </div>
 
           <div class="chip-group" id="settings-alert-filters">
-            <button type="button" class="chip ${alertFilter === "all" ? "active" : ""}" data-af="all">${escapeHtml(t("alerts.all"))}</button>
-            <button type="button" class="chip ${alertFilter === "worse_than_iii" ? "active" : ""}" data-af="worse_than_iii">${escapeHtml(t("alerts.worseThanIii"))}</button>
-            <button type="button" class="chip ${alertFilter === "class_drop" ? "active" : ""}" data-af="class_drop">${escapeHtml(t("alerts.drop"))}</button>
+            <button type="button" class="chip ${alertFilter === "all" ? "active" : ""}" data-af="all" aria-pressed="${alertFilter === "all" ? "true" : "false"}">${escapeHtml(t("alerts.all"))}</button>
+            <button type="button" class="chip ${alertFilter === "worse_than_iii" ? "active" : ""}" data-af="worse_than_iii" aria-pressed="${alertFilter === "worse_than_iii" ? "true" : "false"}">${escapeHtml(t("alerts.worseThanIii"))}</button>
+            <button type="button" class="chip ${alertFilter === "class_drop" ? "active" : ""}" data-af="class_drop" aria-pressed="${alertFilter === "class_drop" ? "true" : "false"}">${escapeHtml(t("alerts.drop"))}</button>
           </div>
 
           <div class="alert-list" style="max-height:540px;overflow-y:auto">
