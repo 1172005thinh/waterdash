@@ -1,0 +1,87 @@
+import { mountOverview } from "./views/overview.js";
+import { mountSites } from "./views/sites.js";
+import { mountSiteDetail } from "./views/siteDetail.js";
+import { mountImputation } from "./views/imputation.js";
+import { mountSettings } from "./views/settings.js";
+
+export function parseRoute(hash) {
+  const clean = (hash || "#/overview").replace(/^#/, "");
+  const parts = clean.split("/").filter(Boolean);
+  if (!parts.length || parts[0] === "overview") {
+    return { name: "overview", nav: "overview", params: {} };
+  }
+  if (parts[0] === "sites" && parts[1]) {
+    return { name: "siteDetail", nav: "sites", params: { siteId: decodeURIComponent(parts[1]) } };
+  }
+  if (parts[0] === "sites") {
+    return { name: "sites", nav: "sites", params: {} };
+  }
+  if (parts[0] === "imputation") {
+    return { name: "imputation", nav: "imputation", params: {} };
+  }
+  if (parts[0] === "settings") {
+    return { name: "settings", nav: "settings", params: {} };
+  }
+  return { name: "overview", nav: "overview", params: {} };
+}
+
+export function createRouter(viewContainer, { openAlertsDrawer }) {
+  let currentHandle = null;
+  let currentAbort = null;
+  let currentCtx = null;
+
+  async function navigate() {
+    const route = parseRoute(window.location.hash);
+
+    document.querySelectorAll(".nav-tab[data-route]").forEach((el) => {
+      el.classList.toggle("active", el.getAttribute("data-route") === route.nav);
+    });
+
+    if (currentAbort) currentAbort.abort();
+    if (currentCtx) currentCtx.disposed = true;
+    if (currentHandle?.dispose) {
+      try {
+        currentHandle.dispose();
+      } catch (err) {
+        console.error("View dispose error:", err);
+      }
+    }
+    currentHandle = null;
+
+    currentAbort = new AbortController();
+    const ctx = {
+      signal: currentAbort.signal,
+      disposed: false,
+      openAlertsDrawer,
+    };
+    currentCtx = ctx;
+
+    if (route.name === "overview") {
+      currentHandle = await mountOverview(viewContainer, ctx);
+    } else if (route.name === "sites") {
+      currentHandle = await mountSites(viewContainer, ctx);
+    } else if (route.name === "siteDetail") {
+      currentHandle = await mountSiteDetail(viewContainer, ctx, route.params.siteId);
+    } else if (route.name === "imputation") {
+      currentHandle = await mountImputation(viewContainer, ctx);
+    } else if (route.name === "settings") {
+      currentHandle = await mountSettings(viewContainer, ctx);
+    }
+
+    viewContainer.focus({ preventScroll: true });
+  }
+
+  function start() {
+    window.addEventListener("hashchange", navigate);
+    if (!window.location.hash) {
+      window.location.hash = "#/overview";
+    } else {
+      navigate();
+    }
+  }
+
+  return {
+    start,
+    getHandle: () => currentHandle,
+  };
+}

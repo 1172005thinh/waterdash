@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#1f6f80" />
+  <title>waterdash — Surface Water Quality Monitor</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+  />
+  <link
+    rel="stylesheet"
+    href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"
+  />
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <a class="skip-link" href="#view" data-i18n="a11y.skip">Skip to content</a>
+
+  <header class="topbar glass">
+    <div class="topbar-inner">
+      <a class="brand" href="#/overview" aria-label="waterdash home">
+        <span class="brand-mark" id="brand-icon" aria-hidden="true"></span>
+        <span class="brand-name">waterdash</span>
+      </a>
+
+      <nav class="nav-tabs" aria-label="Primary">
+        <a class="nav-tab" href="#/overview" data-route="overview">
+          <span class="nav-icon" data-icon="map"></span>
+          <span class="nav-label" data-i18n="nav.overview">Overview</span>
+        </a>
+        <a class="nav-tab" href="#/sites" data-route="sites">
+          <span class="nav-icon" data-icon="mapPin"></span>
+          <span class="nav-label" data-i18n="nav.sites">Sites</span>
+        </a>
+        <a class="nav-tab" href="#/imputation" data-route="imputation">
+          <span class="nav-icon" data-icon="activity"></span>
+          <span class="nav-label" data-i18n="nav.imputation">Imputation</span>
+        </a>
+        <a class="nav-tab" href="#/settings" data-route="settings">
+          <span class="nav-icon" data-icon="sliders"></span>
+          <span class="nav-label" data-i18n="nav.settings">Settings</span>
+        </a>
+      </nav>
+
+      <div class="topbar-actions">
+        <div
+          id="data-as-of-pill"
+          class="status-pill"
+          title="Latest week in dataset (historical CNEMC data)"
+        >
+          <span class="pill-icon" data-icon="calendar"></span>
+          <span class="pill-prefix" data-i18n="header.asOf">As of</span>
+          <strong id="data-as-of-date" class="mono">2018-12-24</strong>
+        </div>
+
+        <div
+          id="health-pill"
+          class="health-pill"
+          role="status"
+          aria-live="polite"
+          title="API & database health"
+        >
+          <span class="health-dot" id="health-dot"></span>
+          <span class="health-label mono" id="health-label">API</span>
+        </div>
+
+        <button
+          type="button"
+          id="alerts-bell-btn"
+          class="icon-btn bell-btn"
+          aria-label="Alerts"
+          aria-expanded="false"
+          aria-controls="alerts-drawer"
+          title="Alerts"
+        >
+          <span data-icon="bell"></span>
+          <span id="alerts-badge" class="badge-count hidden">0</span>
+        </button>
+
+        <button
+          type="button"
+          id="theme-toggle-btn"
+          class="icon-btn"
+          aria-label="Toggle theme"
+          title="Theme: Auto"
+        >
+          <span id="theme-icon"></span>
+        </button>
+
+        <button
+          type="button"
+          id="lang-toggle-btn"
+          class="lang-btn"
+          aria-label="Switch language"
+          title="English / Tiếng Việt"
+        >
+          <span data-icon="globe"></span>
+          <span id="lang-label" class="mono">EN</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="view" class="main-shell" tabindex="-1"></main>
+
+  <footer class="site-footer glass">
+    <div class="footer-inner">
+      <div class="footer-citation">
+        <span class="footer-icon" data-icon="database"></span>
+        <span id="footer-citation-text">
+          Lin, J. et al. (2023). A water quality dataset in China. figshare.
+        </span>
+        <a
+          id="footer-doi-link"
+          class="footer-link mono"
+          href="https://doi.org/10.6084/m9.figshare.22584742.v2"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span>DOI</span>
+          <span data-icon="externalLink"></span>
+        </a>
+      </div>
+      <div class="footer-meta">
+        <span id="footer-license-pill" class="footer-pill" title="License not stated on Figshare record; confirm before public release.">
+          <span data-icon="info"></span>
+          <span id="footer-license-text" data-i18n="footer.licenseShort">License unstated · Verify before public release</span>
+        </span>
+        <a
+          id="footer-standard-link"
+          class="footer-link"
+          href="https://www.mee.gov.cn/ywgz/fgbz/bz/bzwb/shjbh/shjzlbz/200206/W020061027509896672057.pdf"
+          target="_blank"
+          rel="noopener noreferrer"
+          title="GB 3838-2002 Environmental quality standards for surface water"
+        >
+          <span>GB 3838-2002</span>
+          <span data-icon="externalLink"></span>
+        </a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Alerts Slide-over Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+  <aside
+    id="alerts-drawer"
+    class="drawer hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="drawer-title"
+  >
+    <div class="drawer-header">
+      <div class="drawer-title-wrap">
+        <span class="drawer-icon" data-icon="alertTriangle"></span>
+        <h2 id="drawer-title" data-i18n="alerts.title">Alerts</h2>
+        <span id="drawer-summary-pill" class="pill mono">0</span>
+      </div>
+      <button
+        type="button"
+        id="drawer-close-btn"
+        class="icon-btn"
+        aria-label="Close alerts"
+      >
+        <span data-icon="x"></span>
+      </button>
+    </div>
+
+    <div class="drawer-filters" id="drawer-filters">
+      <button type="button" class="chip active" data-alert-filter="all" data-i18n="alerts.all">All</button>
+      <button type="button" class="chip" data-alert-filter="worse_than_iii">&gt; III</button>
+      <button type="button" class="chip" data-alert-filter="class_drop" data-i18n="alerts.drop">Drop</button>
+    </div>
+
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.6.0/dist/echarts.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
