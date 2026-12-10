@@ -122,5 +122,5 @@ A long outage stays missing, e.g. `?indicator=CODMn&start=2016-05-01&end=2016-05
 
 ## Coming next
 
-Water-quality class per week, alerts, CODMn forecasts, CSV export. New fields will be
-added without breaking existing ones.
+Water-quality class per week, alerts, CODMn forecasts, CSV export — see the task list in
+[../ROADMAP.md](../ROADMAP.md). New fields will be added without breaking existing ones.

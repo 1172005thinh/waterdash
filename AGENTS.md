@@ -147,6 +147,9 @@ If a command here is wrong or missing, fix this file in the same change.
 
 ## Agent resources
 
+- Task list and status: [`docs/ROADMAP.md`](docs/ROADMAP.md) — check it before starting
+  work and update a task's status in the same PR.
+
 - Skills (task playbooks): `.agents/skills/<name>/SKILL.md` — mirrored in
   `.claude/skills/` for Claude Code. Keep both copies identical.
   - `fastapi-backend` — backend structure and patterns for this repo

@@ -1,0 +1,98 @@
+# Roadmap — what is done, what comes next
+
+For anyone picking up backend (BE) or frontend (FE) work. Read this first, then
+[`AGENTS.md`](../AGENTS.md) (rules and commands) and
+[`docs/api/README.md`](api/README.md) (API contract).
+
+Last updated: 2026-12-10.
+
+## Start in 10 minutes
+
+```powershell
+git clone https://github.com/1172005thinh/waterdash.git; cd waterdash
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements-dev.txt
+.\.venv\Scripts\python.exe -m backend.scripts.download_data   # data/raw/weekly.csv, md5-checked
+.\.venv\Scripts\python.exe -m backend.scripts.load_weekly     # ETL + imputation -> SQLite (~15 s)
+.\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --reload
+# open http://127.0.0.1:8000/api/docs  — try every endpoint there
+.\.venv\Scripts\python.exe -m pytest -q                       # all tests must pass
+```
+
+Linux/macOS: use `.venv/bin/python` instead of `.\.venv\Scripts\python.exe`.
+
+## Done
+
+| Area | What exists | Docs |
+|---|---|---|
+| Data | Download script (v2 `weekly.csv`, md5), cleaning rules (`ok` / `suspect` / `invalid`) | [data/README.md](../data/README.md) |
+| BE: ETL | CSV → SQLite (`data/waterdash.sqlite3`), rebuilt atomically, ~15 s | [AGENTS.md](../AGENTS.md) |
+| BE: read API | `/health`, `/dataset`, `/indicators` (GB 3838 limits), `/sites` (+ map bbox), `/sites/{id}`, `/sites/{id}/measurements` (weekly rows incl. missing weeks) | [api/README.md](api/README.md), [api/openapi.json](api/openapi.json) |
+| BE: imputation | Gaps ≤ 4 weeks filled (linear, chosen by masked evaluation), stored apart from real data, `/imputation` endpoint | [imputation.md](imputation.md) |
+| ML | CODMn 1-week forecast pipeline (`ml/train.py`, `ml/predict.py`), not yet served by the API | [README.md](../README.md) |
+| Tooling | Shared AI-agent instructions, pytest + ruff config, PR template | [AGENTS.md](../AGENTS.md) |
+
+Not started: **`web/` is empty**, there is no `deploy/` (Docker, nginx), no CI.
+
+## Facts every task must respect
+
+- Data is historical: **2007-10-29 → 2018-12-24**. "This week" = `data_end` from
+  `GET /api/v1/dataset`, never the real current date.
+- There is **no WQI column**. Quality is shown as GB 3838-2002 classes I–V (worst
+  indicator decides). The ML model forecasts **CODMn** only — never label it WQI.
+- Missing weeks are common; long outages stay `missing`. Gap-filled values have
+  `is_imputed: true` and must look different from real data.
+- No province/basin data: "area" = map bounding box.
+- Always show the dataset citation (license not stated on Figshare).
+
+## Next tasks
+
+Status: `todo` / `doing (name)` / `review (PR #)` / `done`. To claim a task, put
+your name in **Status** in your first PR (or tell the group), one branch per task,
+PR into `main`. IDs are stable; reference them in branch names (e.g. `feat/b1-classes`).
+
+### Backend
+
+| ID | Task | Depends on | Done when | Status |
+|---|---|---|---|---|
+| B1 | **Water-quality class per week.** Compute class I–V or "worse than V" per site-week with the single-factor rule from `backend/app/domain/indicators.py`; return `class`, the indicator that decided it, and `class_estimated: true` if any value was imputed. Add the latest class to `/sites` and `/sites/{id}` (map colouring). Decide and document how pH outside 6–9 counts (proposal: "worse than V"). | — | Pure-function tests for every limit edge; API fields documented; `openapi.json` regenerated | todo |
+| B2 | **Overview endpoint** `GET /overview?min_lon…max_lat`: for `data_end`, count of sites per class, % of sites class III or better, active vs inactive sites. | B1 | Tests with fixture data; example in api/README | todo |
+| B3 | **Alerts** `GET /alerts`: sites whose latest class is worse than III, or dropped a class vs the previous reported week. Backs the "notifications" feature. | B1 | Tests; example in api/README | todo |
+| B4 | **Serve forecasts.** ETL step running `ml.predict` logic into a `forecasts` table; `GET /forecasts` and forecast in `/sites/{id}`. Include `last_observation_date`, `forecast_date`, `model_name`; skip cleanly when no artifact. | ML artifact (see open decisions) | Tests with a stub model (no joblib file in tests) | todo |
+| B5 | **CSV export** `GET /sites/{id}/measurements.csv` (same filters as JSON, imputed flag column, citation line). | — | Test for headers/content | todo |
+| B6 | **Docker.** `Dockerfile` for the API (non-root, healthcheck on `/api/v1/health`), ETL on start or as a one-shot service, `deploy/docker-compose.yml` with nginx serving `web/` and proxying `/api/`, SQLite on a volume. | Lead: server details | `docker compose up` works on the server | todo |
+| B7 | **CI.** GitHub Actions running `ruff check` + `pytest`. `.gitignore` currently ignores `.github/*` except a few files — un-ignore `.github/workflows/` (Lead decides). | Lead | Workflow green on a PR | todo |
+| B8 | *(optional)* Province per site from coordinates (public-domain Natural Earth admin-1 boundaries, point-in-polygon in ETL) + `province` filter. | — | Every site has a province; tests | todo |
+
+### Frontend
+
+| ID | Task | Depends on | Done when | Status |
+|---|---|---|---|---|
+| F1 | **Skeleton.** Static site in `web/` (served by nginx later), one API client module for `/api/v1` with the error envelope, page header "data as of `data_end`", footer with citation. Local dev on port 8080 (already allowed by backend CORS). Pick the FE stack with the FE owner. | — | Pages load and call `/health` and `/dataset` | todo |
+| F2 | **Overview page.** Map of `/sites` (e.g. Leaflet + OpenStreetMap, keep tile attribution), area selection → bbox query, KPI cards. Colour by class once B1 lands; until then by active/inactive. | F1 (B1, B2 for full version) | Works against the real API | todo |
+| F3 | **Detail page.** Per-site charts for the 4 indicators with GB 3838 bands from `/indicators`; missing weeks as gaps; imputed points dashed/hollow; `suspect` markers; date range; "real data only" toggle (`include_imputed=false`); data table with flags. | F1 | Checked on site 2 around 2016 (long gap) and early 2018 (filled gap) | todo |
+| F4 | **Imputation quality panel** from `/imputation` (method, max gap, MAE table or chart by gap length). | F1 | Panel renders real numbers | todo |
+| F5 | **Config page.** Theme light/dark/auto (localStorage), default indicator; notification list from `/alerts`. | F1 (B3 for alerts) | Settings persist across reloads | todo |
+| F6 | **Forecast display.** "CODMn forecast for week X", stale-site warning when `last_observation_date` is old. | F1, B4 | Never labelled WQI | todo |
+
+### ML (owner: ML teammate)
+
+| ID | Task | Status |
+|---|---|---|
+| M1 | Share `metrics.json` results (does the model beat the persistence baseline?) | todo |
+| M2 | Decide whether training uses cleaned and/or imputed data (currently raw values incl. `invalid` ones) | todo |
+| M3 | Optional: models for NH4N, DO, pH (`--indicator`) so an overall class can be forecast | todo |
+| M4 | Replace deprecated pandas `dt.dayofweek` in `ml/forecasting.py` (warning under pandas 3) | todo |
+
+## Open decisions (Lead)
+
+1. How the trained model file (`ml/artifacts/*.joblib`, git-ignored) reaches the server: trained there, or copied.
+2. Server details for B6: OS, Docker/Compose versions, domain, ports, who writes nginx/TLS.
+3. Un-ignoring `.github/workflows/` for CI (B7).
+4. Dataset license: confirm before the dashboard is public.
+5. Frontend stack (plain JS vs a framework) — FE owner + Lead.
+
+## Suggested order
+
+B1 → (B2, B3) in parallel with F1 → F2/F3 → B4 + F6 once the model artifact is
+settled → B6/B7 with the Lead before the demo. B5, B8, F4 whenever someone is free.
