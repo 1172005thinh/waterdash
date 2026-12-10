@@ -42,3 +42,10 @@ def client(db_path: Path) -> Iterator[TestClient]:
 @pytest.fixture
 def client_without_db(tmp_path: Path) -> Iterator[TestClient]:
     yield from _client_for(tmp_path / "missing.sqlite3")
+
+
+@pytest.fixture
+def client_without_imputation(weekly_csv: Path, tmp_path: Path) -> Iterator[TestClient]:
+    path = tmp_path / "no_impute.sqlite3"
+    run_etl(weekly_csv, path, impute=False)
+    yield from _client_for(path)

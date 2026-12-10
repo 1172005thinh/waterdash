@@ -78,6 +78,7 @@ def test_site_detail_includes_latest_week(client):
         "value": 0.0,
         "quality_flag": "suspect",
         "is_imputed": False,
+        "impute_method": None,
     }
 
 
@@ -88,35 +89,77 @@ def test_site_detail_unknown_site_returns_404_envelope(client):
     assert response.json()["error"]["code"] == "not_found"
 
 
-def test_measurements_include_missing_weeks(client):
+def test_measurements_fill_short_gap_weeks(client):
     body = client.get(f"{API}/sites/1/measurements").json()
 
     statuses = [(row["date"], row["status"]) for row in body["data"]]
     assert statuses == [
         ("2020-01-06", "observed"),
         ("2020-01-13", "observed"),
-        ("2020-01-20", "missing"),
+        ("2020-01-20", "imputed"),
         ("2020-01-27", "observed"),
         ("2020-02-03", "observed"),
     ]
     assert body["meta"]["n_weeks"] == 5
+    assert body["meta"]["n_missing_weeks"] == 0
+    # 01-20 x4 indicators, NH4N on 01-13, pH (invalid) on 01-27
+    assert body["meta"]["n_imputed_values"] == 6
+
+
+def test_measurements_without_imputation_show_missing_weeks(client):
+    params = {"include_imputed": "false"}
+
+    body = client.get(f"{API}/sites/1/measurements", params=params).json()
+
+    statuses = {row["date"]: row["status"] for row in body["data"]}
+    assert statuses["2020-01-20"] == "missing"
     assert body["meta"]["n_missing_weeks"] == 1
-
-
-def test_measurements_flag_missing_and_invalid_values(client):
-    rows = {row["date"]: row for row in client.get(f"{API}/sites/1/measurements").json()["data"]}
-
-    assert rows["2020-01-13"]["values"]["NH4N"]["quality_flag"] == "missing"
-    assert rows["2020-01-20"]["values"]["CODMn"] == {
+    assert body["meta"]["n_imputed_values"] == 0
+    assert body["data"][2]["values"]["CODMn"] == {
         "value": None,
         "quality_flag": "missing",
         "is_imputed": False,
+        "impute_method": None,
     }
+
+
+def test_imputed_values_keep_the_reason_they_were_needed(client):
+    rows = {row["date"]: row for row in client.get(f"{API}/sites/1/measurements").json()["data"]}
+
+    assert rows["2020-01-13"]["values"]["NH4N"] == {
+        "value": 0.3,
+        "quality_flag": "missing",
+        "is_imputed": True,
+        "impute_method": "linear",
+    }
+    assert rows["2020-01-20"]["values"]["CODMn"]["value"] == 2.5
     assert rows["2020-01-27"]["values"]["pH"] == {
-        "value": None,
+        "value": 7.6,
         "quality_flag": "invalid",
-        "is_imputed": False,
+        "is_imputed": True,
+        "impute_method": "linear",
     }
+
+
+def test_real_values_are_never_replaced(client):
+    rows = {row["date"]: row for row in client.get(f"{API}/sites/1/measurements").json()["data"]}
+
+    assert rows["2020-02-03"]["values"]["DO"] == {
+        "value": 0.0,
+        "quality_flag": "suspect",
+        "is_imputed": False,
+        "impute_method": None,
+    }
+
+
+def test_imputation_summary(client):
+    body = client.get(f"{API}/imputation").json()
+
+    assert body["max_gap_weeks"] == 4
+    assert body["methods"] == {"CODMn": "linear", "DO": "linear", "NH4N": "linear", "pH": "linear"}
+    assert body["n_imputed_values"] == 6
+    assert body["imputed_by_indicator"] == {"CODMn": 1, "DO": 1, "NH4N": 2, "pH": 2}
+    assert body["evaluation"] == []  # fixture too small for masked windows
 
 
 def test_measurements_filter_indicators_and_range(client):
@@ -158,3 +201,17 @@ def test_unknown_route_uses_error_envelope(client):
 
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "not_found"
+
+
+def test_imputation_summary_503_when_not_run(client_without_imputation):
+    response = client_without_imputation.get(f"{API}/imputation")
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "service_unavailable"
+
+
+def test_measurements_work_without_imputation_tables_filled(client_without_imputation):
+    body = client_without_imputation.get(f"{API}/sites/1/measurements").json()
+
+    assert body["meta"]["n_imputed_values"] == 0
+    assert body["meta"]["n_missing_weeks"] == 1
