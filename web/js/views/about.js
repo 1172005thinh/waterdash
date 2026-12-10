@@ -70,9 +70,12 @@ function renderAbout(container) {
               target="_blank"
               rel="noopener noreferrer"
             >
-              <span class="about-meta-label">
-                ${icon("landmark", 15)}
-                <span>${escapeHtml(PROFESSOR.university)}</span>
+              <span class="about-avatar about-avatar--logo" aria-hidden="true">
+                <img src="assets/hcmut-logo.png" alt="" width="28" height="28" />
+              </span>
+              <span class="about-person-info">
+                <strong class="about-person-name">${escapeHtml(PROFESSOR.university)}</strong>
+                <span class="about-member-handle mono">hcmut.edu.vn</span>
               </span>
               <span class="about-member-ext" aria-hidden="true">${icon("externalLink", 14)}</span>
             </a>
