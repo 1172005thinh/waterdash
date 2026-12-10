@@ -22,11 +22,11 @@ simple, explainable, demo-able solutions over enterprise machinery.
 | `data/` | Dataset notes. Raw CSV in `data/raw/`, SQLite DB `data/waterdash.sqlite3` (both git-ignored) | `weekly.csv` v2 from Figshare |
 | `ml/` | Forecasting pipeline (pandas + scikit-learn) | Done: CODMn 1-week forecast |
 | `tests/` | pytest suite; backend tests in `tests/backend/` | ML + backend tests |
-| `backend/` | FastAPI service (`app/`) + scripts (download, ETL, OpenAPI export) | v1 read API done |
+| `backend/` | FastAPI service (`app/`) + scripts (download, ETL, OpenAPI export) | Done (`B1`–`B5`) |
 | `docs/api/` | API contract for the frontend (`openapi.json`, README with examples) | Generated |
-| `web/` | Static frontend served by nginx | Planned |
+| `web/` | Static SPA: HTML/CSS/ES-modules, Leaflet + ECharts | Done (`F1`–`F6`) |
 | `docs/aws/` | AWS deployment design (architecture, SageMaker, backup/DR, cost) and task plan | Design done |
-| `deploy/` | `docker-compose.yml`, nginx config, TLS; `deploy/aws/` for Terraform, SageMaker pipeline, Lambdas | Planned |
+| `deploy/` | `docker/Dockerfile` (multi-target `api`/`ml`/`test`), `docker-compose.yml`, `nginx/`; `deploy/aws/` planned | Done (`B6` / `A1`) |
 
 Do not create parallel structures; extend these folders.
 
@@ -36,7 +36,7 @@ Do not create parallel structures; extend these folders.
 - Backend: **FastAPI** + Pydantic v2 + Uvicorn
 - Database: **SQLite** (file mounted as a Docker volume in production)
 - ML: pandas, numpy, scikit-learn, joblib (`ml/requirements.txt`)
-- Frontend: static HTML/JS, served by nginx
+- Frontend: static HTML/CSS/ES-modules (Leaflet + ECharts), served by nginx
 - Deployment: Docker / docker-compose, nginx reverse proxy
 
 ## Commands
@@ -54,6 +54,14 @@ py -m venv .venv
 .\.venv\Scripts\python.exe -m backend.scripts.export_openapi  # refresh docs/api/openapi.json
 .\.venv\Scripts\python.exe -m ml.train                         # train + evaluate (ML teammate)
 .\.venv\Scripts\python.exe -m ml.predict                       # next-week forecasts
+```
+
+Docker Compose (Python 3.11 runtime + nginx stack on `:8080`):
+
+```powershell
+docker compose -f deploy/docker-compose.yml up -d --build          # full stack (nginx + api) on :8080
+docker compose -f deploy/docker-compose.yml --profile etl run --rm etl python -m backend.scripts.load_weekly
+docker compose -f deploy/docker-compose.yml --profile test run --rm test pytest -q
 ```
 
 Re-run `export_openapi` whenever an endpoint or schema changes, and commit the result.
@@ -95,7 +103,9 @@ If a command here is wrong or missing, fix this file in the same change.
 - Layout: `backend/app/{main.py, config.py, api/v1/routers/, schemas/, services/, repositories/, db.py}`.
   Flow is `router -> service -> repository`. Routers stay thin; no SQL in routers.
 - All endpoints under `/api/v1`. Plural kebab-case resources, e.g.
-  `/api/v1/sites`, `/api/v1/sites/{site_id}/measurements`, `/api/v1/forecasts`.
+  `/api/v1/overview`, `/api/v1/alerts`, `/api/v1/sites`, `/api/v1/sites/{site_id}`,
+  `/api/v1/sites/{site_id}/measurements`, `/api/v1/sites/{site_id}/measurements.csv`,
+  `/api/v1/forecasts`.
 - Request/response models are Pydantic schemas; never return raw DataFrames or ORM rows.
 - Error body: `{"error": {"code": "...", "message": "...", "details": [...]}}`.
   Use proper status codes (404, 422, 500); never leak stack traces or SQL.
@@ -104,8 +114,12 @@ If a command here is wrong or missing, fix this file in the same change.
   (documented in `docs/api/README.md`).
 - The SQLite DB is derived data rebuilt by the ETL (atomic swap); the API opens it read-only.
   Schema changes need no migrations: change `db.py` + ETL, then re-run the ETL.
-- Load ML artifacts (`ml/artifacts/*.joblib`) once at startup (lifespan), never per
-  request, and never train inside a request.
+- **Precomputed CODMn forecasts:** ETL (`backend/scripts/load_weekly.py`) computes
+  1-week-ahead `CODMn` forecasts using `ml/forecasting.py` and writes them into the
+  SQLite `forecasts` table (skipping cleanly when `WATERDASH_MODEL_PATH` is absent).
+  The API serves them read-only via `GET /api/v1/forecasts` and
+  `GET /api/v1/sites/{site_id}` — never load models per request or train inside a
+  request.
 - Reuse `ml/forecasting.py` (`load_weekly_panel`, `build_forecast_frame`,
   `predict_with_strategy`, `feature_columns`) instead of re-implementing features.
   Only change `ml/` when the task asks for it; it is owned by the ML teammate.
