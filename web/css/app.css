@@ -188,8 +188,7 @@ select {
   gap: 8px;
 }
 
-.status-pill,
-.health-pill {
+.status-pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -205,24 +204,6 @@ select {
 .status-pill strong {
   color: var(--text);
   font-weight: 600;
-}
-
-.health-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--warn);
-  box-shadow: 0 0 0 3px var(--warn-bg);
-}
-
-.health-dot.ok {
-  background: var(--ok);
-  box-shadow: 0 0 0 3px var(--ok-bg);
-}
-
-.health-dot.error {
-  background: var(--danger);
-  box-shadow: 0 0 0 3px var(--danger-bg);
 }
 
 .icon-btn,
@@ -1138,6 +1119,204 @@ select {
   background: var(--warn-bg);
   color: var(--warn);
   font-weight: 600;
+}
+
+.footer-about-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--surface-strong);
+  color: var(--text);
+  font-weight: 600;
+  transition: border-color var(--transition), background var(--transition), color var(--transition);
+}
+
+.footer-about-btn:hover {
+  border-color: var(--river);
+  color: var(--river);
+  text-decoration: none;
+}
+
+/* About Page */
+.about-shell {
+  display: grid;
+  gap: 16px;
+  max-width: 960px;
+  margin: 0 auto;
+}
+
+.about-hero {
+  padding: 20px 22px;
+  display: grid;
+  gap: 10px;
+}
+
+.about-hero-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.about-hero-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.about-hero-title h1 {
+  margin: 0 0 4px;
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+
+.about-hero-mark {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--river-soft);
+  color: var(--river);
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.about-course-tag {
+  color: var(--river);
+  border-color: var(--border-strong);
+  font-weight: 600;
+}
+
+.about-desc {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.about-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.about-person-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.about-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--river-soft);
+  color: var(--river);
+  font-weight: 700;
+  font-size: 0.84rem;
+  flex-shrink: 0;
+}
+
+.about-person-info {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.about-person-name {
+  font-size: 0.94rem;
+  color: var(--text);
+}
+
+.about-contact-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--river);
+  word-break: break-all;
+}
+
+.about-meta-list {
+  display: grid;
+  gap: 10px;
+}
+
+.about-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.about-meta-val,
+.about-meta-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.about-team-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.about-member-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  color: var(--text);
+  transition: border-color var(--transition), transform var(--transition);
+}
+
+.about-member-card:hover {
+  border-color: var(--river);
+  transform: translateY(-1px);
+  text-decoration: none;
+}
+
+.about-member-handle {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.about-member-ext {
+  margin-left: auto;
+  color: var(--text-muted);
+  display: inline-flex;
+}
+
+@media (max-width: 760px) {
+  .about-grid,
+  .about-team-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* States & Toast */

@@ -3,6 +3,7 @@ import { mountSites } from "./views/sites.js";
 import { mountSiteDetail } from "./views/siteDetail.js";
 import { mountImputation } from "./views/imputation.js";
 import { mountSettings } from "./views/settings.js";
+import { mountAbout } from "./views/about.js";
 
 export function parseRoute(hash) {
   const clean = (hash || "#/overview").replace(/^#/, "");
@@ -27,6 +28,9 @@ export function parseRoute(hash) {
   }
   if (parts[0] === "settings") {
     return { name: "settings", nav: "settings", params: {} };
+  }
+  if (parts[0] === "about") {
+    return { name: "about", nav: null, params: {} };
   }
   return { name: "overview", nav: "overview", params: {} };
 }
@@ -81,6 +85,8 @@ export function createRouter(viewContainer, { openAlertsDrawer }) {
       currentHandle = await mountImputation(viewContainer, ctx);
     } else if (route.name === "settings") {
       currentHandle = await mountSettings(viewContainer, ctx);
+    } else if (route.name === "about") {
+      currentHandle = await mountAbout(viewContainer, ctx);
     }
 
     if (shouldFocusView) {

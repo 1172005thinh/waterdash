@@ -9,19 +9,9 @@ const THEME_CYCLE = ["auto", "light", "dark"];
 
 let drawerAlertFilter = "all";
 let lastDrawerOpener = null;
-let lastHealthOk = null;
 
 function safeHttpUrl(url) {
   return typeof url === "string" && /^https?:\/\//i.test(url.trim()) ? url.trim() : null;
-}
-
-function updateHealthSrAndTitle() {
-  const healthPill = document.getElementById("health-pill");
-  const healthSr = document.getElementById("health-sr");
-  if (lastHealthOk === null) return;
-  const label = lastHealthOk ? t("header.healthOk") : t("header.healthErr");
-  healthPill?.setAttribute("title", label);
-  if (healthSr) healthSr.textContent = label;
 }
 
 function updateThemeButton() {
@@ -59,8 +49,6 @@ function updateHeaderTexts() {
     bellBtn.setAttribute("title", t("header.alerts"));
     bellBtn.setAttribute("aria-label", t("header.alerts"));
   }
-
-  updateHealthSrAndTitle();
 }
 
 function updateAlertsBadge(alertsRes) {
@@ -168,17 +156,9 @@ async function hydrateAppChrome() {
       getAlerts({ limit: 200 }).catch(() => null),
     ]);
 
-    const healthDot = document.getElementById("health-dot");
-    if (health && health.status === "ok" && health.database === "ok") {
-      lastHealthOk = true;
-      healthDot?.classList.add("ok");
-      healthDot?.classList.remove("error");
-    } else {
-      lastHealthOk = false;
-      healthDot?.classList.add("error");
-      healthDot?.classList.remove("ok");
+    if (!health || health.status !== "ok" || health.database !== "ok") {
+      showToast("API / DB unavailable", "warn");
     }
-    updateHealthSrAndTitle();
 
     if (dataset) {
       setRuntime({ dataset });
