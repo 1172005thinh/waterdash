@@ -1110,15 +1110,22 @@ select {
   font-weight: 600;
 }
 
-.footer-pill {
+.footer-license-link {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 2px 8px;
+  padding: 3px 9px;
   border-radius: var(--radius-pill);
-  background: var(--warn-bg);
-  color: var(--warn);
+  border: 1px solid var(--border);
+  background: var(--river-soft);
+  color: var(--river);
   font-weight: 600;
+  transition: border-color var(--transition), background var(--transition), color var(--transition);
+}
+
+.footer-license-link:hover {
+  border-color: var(--river);
+  text-decoration: none;
 }
 
 .footer-about-btn {
@@ -1265,6 +1272,26 @@ select {
   border-radius: var(--radius-md);
   background: var(--surface-muted);
   border: 1px solid var(--border);
+}
+
+.about-university-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  color: var(--text);
+  transition: border-color var(--transition), transform var(--transition);
+}
+
+.about-university-card:hover {
+  border-color: var(--river);
+  color: var(--river);
+  transform: translateY(-1px);
+  text-decoration: none;
 }
 
 .about-meta-val,

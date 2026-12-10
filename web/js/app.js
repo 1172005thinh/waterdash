@@ -171,9 +171,6 @@ async function hydrateAppChrome() {
       const doiEl = document.getElementById("footer-doi-link");
       const safeDatasetUrl = safeHttpUrl(dataset.url);
       if (doiEl && safeDatasetUrl) doiEl.setAttribute("href", safeDatasetUrl);
-
-      const licEl = document.getElementById("footer-license-pill");
-      if (licEl && dataset.license_note) licEl.setAttribute("title", dataset.license_note);
     }
 
     if (indRes) {

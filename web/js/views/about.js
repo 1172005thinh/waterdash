@@ -5,6 +5,8 @@ import { escapeHtml } from "../ui.js";
 const PROFESSOR = {
   name: "Dr. Nguyen Quang Hung",
   email: "nghung@hcmut.edu.vn",
+  university: "HCMUT - VNU",
+  universityUrl: "https://hcmut.edu.vn/",
 };
 
 const TEAM_MEMBERS = [
@@ -50,15 +52,30 @@ function renderAbout(container) {
               <span>${escapeHtml(t("about.supervisor"))}</span>
             </h2>
           </div>
-          <div class="about-person-card">
-            <span class="about-avatar" aria-hidden="true">QH</span>
-            <div class="about-person-info">
-              <strong class="about-person-name">${escapeHtml(PROFESSOR.name)}</strong>
-              <a class="about-contact-pill mono" href="mailto:${escapeHtml(PROFESSOR.email)}">
-                ${icon("mail", 14)}
-                <span>${escapeHtml(PROFESSOR.email)}</span>
-              </a>
+          <div class="about-meta-list">
+            <div class="about-person-card">
+              <span class="about-avatar" aria-hidden="true">QH</span>
+              <div class="about-person-info">
+                <strong class="about-person-name">${escapeHtml(PROFESSOR.name)}</strong>
+                <a class="about-contact-pill mono" href="mailto:${escapeHtml(PROFESSOR.email)}">
+                  ${icon("mail", 14)}
+                  <span>${escapeHtml(PROFESSOR.email)}</span>
+                </a>
+              </div>
             </div>
+            <a
+              id="about-university-link"
+              class="about-university-card"
+              href="${escapeHtml(PROFESSOR.universityUrl)}"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span class="about-meta-label">
+                ${icon("landmark", 15)}
+                <span>${escapeHtml(PROFESSOR.university)}</span>
+              </span>
+              <span class="about-member-ext" aria-hidden="true">${icon("externalLink", 14)}</span>
+            </a>
           </div>
         </section>
 
