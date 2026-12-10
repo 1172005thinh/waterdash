@@ -38,6 +38,16 @@ def list_sites(conn: sqlite3.Connection, bbox: BBox | None, limit: int, offset: 
     return [dict(row) for row in conn.execute(sql, [*params, limit, offset])]
 
 
+def list_all_sites(conn: sqlite3.Connection, bbox: BBox | None) -> list[dict]:
+    """Return all sites (optionally inside a bounding box) in deterministic id order."""
+    where, params = _bbox_clause(bbox)
+    sql = (
+        f"SELECT {_COLUMNS} FROM sites{where} "
+        "ORDER BY CAST(site_id AS INTEGER), site_id"
+    )
+    return [dict(row) for row in conn.execute(sql, params)]
+
+
 def get_site(conn: sqlite3.Connection, site_id: str) -> dict | None:
     row = conn.execute(f"SELECT {_COLUMNS} FROM sites WHERE site_id = ?", (site_id,)).fetchone()
     return dict(row) if row else None

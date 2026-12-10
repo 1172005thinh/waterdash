@@ -21,3 +21,46 @@ def list_measurements(
     )
     params = [site_id, *indicators, start.isoformat(), end.isoformat()]
     return [dict(row) for row in conn.execute(sql, params)]
+
+
+def list_latest_measurements_for_sites(
+    conn: sqlite3.Connection,
+    site_ids: Sequence[str],
+) -> dict[str, list[dict]]:
+    """Latest week's measurements (matching sites.last_date) grouped by site_id."""
+    if not site_ids:
+        return {}
+    placeholders = ", ".join("?" for _ in site_ids)
+    sql = (
+        "SELECT m.site_id, m.date, m.indicator, m.value, m.quality_flag "
+        "FROM measurements m "
+        "JOIN sites s ON m.site_id = s.site_id AND m.date = s.last_date "
+        f"WHERE m.site_id IN ({placeholders}) "
+        "ORDER BY m.site_id, m.indicator"
+    )
+    grouped: dict[str, list[dict]] = {}
+    for row in conn.execute(sql, list(site_ids)):
+        grouped.setdefault(row["site_id"], []).append(dict(row))
+    return grouped
+
+
+def list_recent_two_reported_weeks(
+    conn: sqlite3.Connection,
+    site_ids: Sequence[str],
+) -> list[dict]:
+    """Latest and previous reported measurement weeks per site, ordered newest first."""
+    if not site_ids:
+        return []
+    placeholders = ", ".join("?" for _ in site_ids)
+    sql = (
+        "WITH ranked AS ("
+        "    SELECT m.site_id, m.date, m.indicator, m.value, m.quality_flag, "
+        "           DENSE_RANK() OVER (PARTITION BY m.site_id ORDER BY m.date DESC) AS rk "
+        "    FROM measurements m "
+        f"    WHERE m.site_id IN ({placeholders})"
+        ") "
+        "SELECT site_id, date, indicator, value, quality_flag "
+        "FROM ranked WHERE rk <= 2 "
+        "ORDER BY site_id, date DESC, indicator"
+    )
+    return [dict(row) for row in conn.execute(sql, list(site_ids))]

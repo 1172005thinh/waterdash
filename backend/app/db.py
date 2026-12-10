@@ -64,6 +64,18 @@ CREATE TABLE IF NOT EXISTS dataset_meta (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS forecasts (
+    site_id               TEXT NOT NULL REFERENCES sites(site_id),
+    indicator             TEXT NOT NULL,
+    last_observation_date TEXT NOT NULL,
+    forecast_date         TEXT NOT NULL,
+    last_value            REAL,
+    predicted_value       REAL NOT NULL,
+    model_name            TEXT NOT NULL,
+    created_at            TEXT NOT NULL,
+    PRIMARY KEY (site_id, indicator, forecast_date)
+);
 """
 
 

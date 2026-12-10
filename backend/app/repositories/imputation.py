@@ -34,3 +34,53 @@ def list_evaluation(conn: sqlite3.Connection) -> list[dict]:
         "ORDER BY indicator, gap_weeks, method"
     )
     return [dict(row) for row in conn.execute(sql)]
+
+
+_PAIR_BATCH_SIZE = 400
+
+
+def list_latest_imputed_for_sites(
+    conn: sqlite3.Connection,
+    site_ids: Sequence[str],
+) -> dict[str, list[dict]]:
+    """Latest week's gap-filled cells (matching sites.last_date) grouped by site_id."""
+    if not site_ids:
+        return {}
+    placeholders = ", ".join("?" for _ in site_ids)
+    sql = (
+        "SELECT i.site_id, i.date, i.indicator, i.value, i.method, i.gap_weeks "
+        "FROM imputed_values i "
+        "JOIN sites s ON i.site_id = s.site_id AND i.date = s.last_date "
+        f"WHERE i.site_id IN ({placeholders}) "
+        "ORDER BY i.site_id, i.indicator"
+    )
+    grouped: dict[str, list[dict]] = {}
+    for row in conn.execute(sql, list(site_ids)):
+        grouped.setdefault(row["site_id"], []).append(dict(row))
+    return grouped
+
+
+def list_imputed_for_site_dates(
+    conn: sqlite3.Connection,
+    pairs: Sequence[tuple[str, str]],
+) -> dict[tuple[str, str], list[dict]]:
+    """Gap-filled cells matching the requested (site_id, date) pairs."""
+    unique_pairs = list(dict.fromkeys(pairs))
+    if not unique_pairs:
+        return {}
+    grouped: dict[tuple[str, str], list[dict]] = {}
+    for start in range(0, len(unique_pairs), _PAIR_BATCH_SIZE):
+        batch = unique_pairs[start : start + _PAIR_BATCH_SIZE]
+        values_clause = ", ".join("(?, ?)" for _ in batch)
+        sql = (
+            f"WITH target(site_id, date) AS (VALUES {values_clause}) "
+            "SELECT i.site_id, i.date, i.indicator, i.value, i.method, i.gap_weeks "
+            "FROM imputed_values i "
+            "JOIN target t ON i.site_id = t.site_id AND i.date = t.date "
+            "ORDER BY i.site_id, i.date, i.indicator"
+        )
+        params: list[object] = [item for pair in batch for item in pair]
+        for row in conn.execute(sql, params):
+            key = (row["site_id"], row["date"])
+            grouped.setdefault(key, []).append(dict(row))
+    return grouped
