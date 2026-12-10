@@ -1,0 +1,1158 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "waterdash API",
+    "description": "Water-quality monitoring dashboard API (weekly CNEMC data, 2007-2018).",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Health",
+        "description": "Liveness + database check, used by Docker healthchecks.",
+        "operationId": "health_api_v1_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dataset": {
+      "get": {
+        "tags": [
+          "dataset"
+        ],
+        "summary": "Get Dataset",
+        "description": "Dataset provenance, citation and coverage (data_end is the dashboard's current week).",
+        "operationId": "get_dataset_api_v1_dataset_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/indicators": {
+      "get": {
+        "tags": [
+          "indicators"
+        ],
+        "summary": "List Indicators",
+        "description": "Indicator metadata with GB 3838-2002 class limits, for chart bands and legends.",
+        "operationId": "list_indicators_api_v1_indicators_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IndicatorList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sites": {
+      "get": {
+        "tags": [
+          "sites"
+        ],
+        "summary": "List Sites",
+        "description": "Monitoring sites, optionally inside a map bounding box (all four bounds required).",
+        "operationId": "list_sites_api_v1_sites_get",
+        "parameters": [
+          {
+            "name": "min_lon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180,
+                  "minimum": -180
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Lon"
+            }
+          },
+          {
+            "name": "min_lat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90,
+                  "minimum": -90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Min Lat"
+            }
+          },
+          {
+            "name": "max_lon",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 180,
+                  "minimum": -180
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Lon"
+            }
+          },
+          {
+            "name": "max_lat",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 90,
+                  "minimum": -90
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Max Lat"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 200,
+              "title": "Per Page"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sites/{site_id}": {
+      "get": {
+        "tags": [
+          "sites"
+        ],
+        "summary": "Get Site",
+        "description": "One site with its latest weekly values.",
+        "operationId": "get_site_api_v1_sites__site_id__get",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[\\w.\\-]+$",
+              "title": "Site Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sites/{site_id}/measurements": {
+      "get": {
+        "tags": [
+          "measurements"
+        ],
+        "summary": "Get Measurements",
+        "description": "One row per week (ascending), including weeks with no data (`status: missing`).\n\nThe range is clamped to the site's reporting span. Repeat `indicator` to select\nseveral, e.g. `?indicator=CODMn&indicator=DO`; default is all four.",
+        "operationId": "get_measurements_api_v1_sites__site_id__measurements_get",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[\\w.\\-]+$",
+              "title": "Site Id"
+            }
+          },
+          {
+            "name": "indicator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "enum": [
+                      "CODMn",
+                      "NH4N",
+                      "DO",
+                      "pH"
+                    ],
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Indicator"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WeeklySeries"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DatasetOut": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "doi": {
+            "type": "string",
+            "title": "Doi"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "citation": {
+            "type": "string",
+            "title": "Citation"
+          },
+          "license_note": {
+            "type": "string",
+            "title": "License Note"
+          },
+          "source_provider": {
+            "type": "string",
+            "title": "Source Provider"
+          },
+          "data_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Data Start"
+          },
+          "data_end": {
+            "type": "string",
+            "format": "date",
+            "title": "Data End",
+            "description": "Latest week in the data; the dashboard's 'current' week."
+          },
+          "n_sites": {
+            "type": "integer",
+            "title": "N Sites"
+          },
+          "n_measurements": {
+            "type": "integer",
+            "title": "N Measurements"
+          },
+          "quality_counts": {
+            "$ref": "#/components/schemas/QualityCounts"
+          },
+          "file_md5": {
+            "type": "string",
+            "title": "File Md5"
+          },
+          "loaded_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Loaded At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "doi",
+          "url",
+          "citation",
+          "license_note",
+          "source_provider",
+          "data_start",
+          "data_end",
+          "n_sites",
+          "n_measurements",
+          "quality_counts",
+          "file_md5",
+          "loaded_at"
+        ],
+        "title": "DatasetOut"
+      },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "details": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Details"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorBody"
+      },
+      "ErrorDetail": {
+        "properties": {
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "field",
+          "message",
+          "type"
+        ],
+        "title": "ErrorDetail"
+      },
+      "ErrorResponse": {
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        },
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse"
+      },
+      "HealthOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ok",
+            "title": "Status"
+          },
+          "database": {
+            "type": "string",
+            "const": "ok",
+            "title": "Database"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "database"
+        ],
+        "title": "HealthOut"
+      },
+      "IndicatorList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/IndicatorOut"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "standard": {
+            "$ref": "#/components/schemas/StandardRef"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "standard"
+        ],
+        "title": "IndicatorList"
+      },
+      "IndicatorOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "CODMn",
+              "NH4N",
+              "DO",
+              "pH"
+            ],
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "comparison": {
+            "type": "string",
+            "enum": [
+              "at_most",
+              "at_least",
+              "within_range"
+            ],
+            "title": "Comparison",
+            "description": "How class limits apply: value at_most / at_least the limit, or within_range."
+          },
+          "class_limits": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Class Limits",
+            "description": "GB 3838-2002 limit per class I..V (null for pH)."
+          },
+          "allowed_range": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Allowed Range",
+            "description": "Allowed range for every class (pH only)."
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "quality_rules": {
+            "$ref": "#/components/schemas/QualityRules"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "unit",
+          "description",
+          "comparison",
+          "class_limits",
+          "allowed_range",
+          "note",
+          "quality_rules"
+        ],
+        "title": "IndicatorOut"
+      },
+      "IndicatorValue": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "Cleaned value; null when invalid or missing."
+          },
+          "quality_flag": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "suspect",
+              "invalid",
+              "missing"
+            ],
+            "title": "Quality Flag"
+          },
+          "is_imputed": {
+            "type": "boolean",
+            "title": "Is Imputed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "quality_flag",
+          "is_imputed"
+        ],
+        "title": "IndicatorValue"
+      },
+      "LatestWeek": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "values": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/IndicatorValue"
+            },
+            "type": "object",
+            "title": "Values"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "values"
+        ],
+        "title": "LatestWeek"
+      },
+      "PageMeta": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "per_page": {
+            "type": "integer",
+            "title": "Per Page"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "page",
+          "per_page"
+        ],
+        "title": "PageMeta"
+      },
+      "QualityCounts": {
+        "properties": {
+          "ok": {
+            "type": "integer",
+            "title": "Ok"
+          },
+          "suspect": {
+            "type": "integer",
+            "title": "Suspect"
+          },
+          "invalid": {
+            "type": "integer",
+            "title": "Invalid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "suspect",
+          "invalid"
+        ],
+        "title": "QualityCounts"
+      },
+      "QualityRules": {
+        "properties": {
+          "invalid_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invalid Min"
+          },
+          "invalid_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invalid Max"
+          },
+          "suspect_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suspect Min"
+          },
+          "suspect_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suspect Max"
+          },
+          "zero_is_suspect": {
+            "type": "boolean",
+            "title": "Zero Is Suspect"
+          }
+        },
+        "type": "object",
+        "required": [
+          "invalid_min",
+          "invalid_max",
+          "suspect_min",
+          "suspect_max",
+          "zero_is_suspect"
+        ],
+        "title": "QualityRules",
+        "description": "Project cleaning thresholds (not part of GB 3838)."
+      },
+      "SeriesMeta": {
+        "properties": {
+          "site_id": {
+            "type": "string",
+            "title": "Site Id"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "First week returned; null when the range is empty."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "indicators": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Indicators"
+          },
+          "n_weeks": {
+            "type": "integer",
+            "title": "N Weeks"
+          },
+          "n_missing_weeks": {
+            "type": "integer",
+            "title": "N Missing Weeks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "site_id",
+          "start",
+          "end",
+          "indicators",
+          "n_weeks",
+          "n_missing_weeks"
+        ],
+        "title": "SeriesMeta"
+      },
+      "SiteDetail": {
+        "properties": {
+          "site_id": {
+            "type": "string",
+            "title": "Site Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude"
+          },
+          "latitude": {
+            "type": "number",
+            "title": "Latitude"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "first_date": {
+            "type": "string",
+            "format": "date",
+            "title": "First Date"
+          },
+          "last_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Date"
+          },
+          "n_weeks": {
+            "type": "integer",
+            "title": "N Weeks",
+            "description": "Weeks with at least one measurement."
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "description": "True when the site reports in the dataset's last week."
+          },
+          "latest": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LatestWeek"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "site_id",
+          "name",
+          "longitude",
+          "latitude",
+          "source",
+          "first_date",
+          "last_date",
+          "n_weeks",
+          "is_active",
+          "latest"
+        ],
+        "title": "SiteDetail"
+      },
+      "SiteList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/SiteOut"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "SiteList"
+      },
+      "SiteOut": {
+        "properties": {
+          "site_id": {
+            "type": "string",
+            "title": "Site Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude"
+          },
+          "latitude": {
+            "type": "number",
+            "title": "Latitude"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "first_date": {
+            "type": "string",
+            "format": "date",
+            "title": "First Date"
+          },
+          "last_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Date"
+          },
+          "n_weeks": {
+            "type": "integer",
+            "title": "N Weeks",
+            "description": "Weeks with at least one measurement."
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active",
+            "description": "True when the site reports in the dataset's last week."
+          }
+        },
+        "type": "object",
+        "required": [
+          "site_id",
+          "name",
+          "longitude",
+          "latitude",
+          "source",
+          "first_date",
+          "last_date",
+          "n_weeks",
+          "is_active"
+        ],
+        "title": "SiteOut"
+      },
+      "StandardRef": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "evaluation": {
+            "type": "string",
+            "title": "Evaluation"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "url",
+          "evaluation"
+        ],
+        "title": "StandardRef"
+      },
+      "WeekRow": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "observed",
+              "missing"
+            ],
+            "title": "Status",
+            "description": "missing = no measurement at all for this site in this week."
+          },
+          "values": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/IndicatorValue"
+            },
+            "type": "object",
+            "title": "Values"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "status",
+          "values"
+        ],
+        "title": "WeekRow"
+      },
+      "WeeklySeries": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/WeekRow"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/SeriesMeta"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "WeeklySeries"
+      }
+    }
+  }
+}

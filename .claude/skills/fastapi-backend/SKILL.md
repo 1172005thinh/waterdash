@@ -90,25 +90,19 @@ def get_connection(settings: Settings = Depends(get_settings)) -> Iterator[sqlit
         conn.close()
 ```
 
-Suggested schema (normalize the long-form CSV), applied by an idempotent
-`init_schema(conn)` in `db.py` that runs `conn.executescript(SCHEMA_SQL)`; the ETL
-script and test fixtures call it too:
+The live schema is `SCHEMA_SQL` in `backend/app/db.py` (tables `sites`,
+`measurements`, `dataset_meta`). Key points:
+
+- `measurements.value` is the cleaned value (NULL when `quality_flag = 'invalid'`);
+  `raw_value` keeps the published number; `is_imputed = 1` marks gap-filled rows.
+- The DB is derived data: `backend/scripts/load_weekly.py` rebuilds it into a temp
+  file and swaps it in atomically. Change the schema in `db.py` + ETL and re-run;
+  no migrations.
+- The API opens the file read-only (`connect_readonly`); only scripts write.
+
+Planned table for batch forecasts:
 
 ```sql
-CREATE TABLE IF NOT EXISTS sites (
-    site_id   TEXT PRIMARY KEY,
-    longitude REAL NOT NULL,
-    latitude  REAL NOT NULL
-);
-CREATE TABLE IF NOT EXISTS measurements (
-    site_id    TEXT NOT NULL REFERENCES sites(site_id),
-    date       TEXT NOT NULL,            -- ISO yyyy-mm-dd
-    indicator  TEXT NOT NULL,            -- CODMn | NH4N | DO | pH
-    value      REAL,                     -- NULL = missing
-    is_imputed INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (site_id, date, indicator)
-);
-CREATE INDEX IF NOT EXISTS idx_measurements_site_date ON measurements(site_id, date);
 CREATE TABLE IF NOT EXISTS forecasts (
     site_id               TEXT NOT NULL REFERENCES sites(site_id),
     indicator             TEXT NOT NULL,
