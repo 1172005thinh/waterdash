@@ -84,6 +84,10 @@ từ dữ liệu nguồn. Dữ liệu nguồn, dữ liệu người dùng và c�
 
 ## 4. Chiến lược DR
 
+![Backup và disaster recovery](diagrams/03-backup-dr.png)
+
+Nguồn: trang 3 của [diagrams/waterdash-aws.drawio](diagrams/waterdash-aws.drawio).
+
 | Chiến lược | RTO | RPO | Chi phí thường trực | Chọn? |
 |---|---|---|---|---|
 | **Backup & Restore** | giờ | phút – giờ | Gần như 0 (chỉ lưu trữ) | **Chọn** |

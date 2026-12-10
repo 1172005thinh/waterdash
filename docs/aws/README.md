@@ -5,6 +5,7 @@ Thiết kế và kế hoạch triển khai waterdash lên AWS, song song với p
 
 | Tài liệu | Nội dung |
 |---|---|
+| [diagrams/](diagrams/) | Sơ đồ AWS bằng icon chính thức: `waterdash-aws.drawio` (nguồn, 3 trang) và ảnh PNG xuất từ đó |
 | [architecture.md](architecture.md) | Kiến trúc tổng thể (sơ đồ), luồng xử lý, mạng, bảo mật, scale, HA, giám sát, quyết định kiến trúc |
 | [ml-sagemaker.md](ml-sagemaker.md) | Đưa phần ML (`ml/`) và imputation lên SageMaker: pipeline, registry, batch transform |
 | [backup-dr.md](backup-dr.md) | Backup, khôi phục, DR liên region, RPO/RTO, diễn tập |

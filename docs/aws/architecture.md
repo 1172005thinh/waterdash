@@ -31,6 +31,31 @@ phương án triển khai thứ hai, dùng **cùng image Docker**.
 
 ## 2. Sơ đồ tổng thể
 
+Sơ đồ vẽ bằng bộ icon chính thức AWS Architecture Icons (thư viện `aws4` của draw.io).
+File nguồn chỉnh sửa được: [diagrams/waterdash-aws.drawio](diagrams/waterdash-aws.drawio)
+(mở bằng draw.io / diagrams.net, 3 trang). Ảnh PNG bên dưới xuất từ file đó; sửa sơ đồ
+thì xuất lại ảnh cùng tên.
+
+Quy ước theo hướng dẫn vẽ sơ đồ của AWS:
+
+- Icon dịch vụ giữ nguyên hình và màu theo nhóm (Compute cam, Storage xanh lá, Database
+  tím hồng, Networking tím, Security đỏ, Integration/Management hồng, ML xanh ngọc).
+- Tên dịch vụ đầy đủ đặt dưới icon ("Amazon S3", "AWS Lambda").
+- Nhóm lồng nhau đúng thứ bậc: AWS Cloud → Region → VPC → Availability Zone (nét đứt)
+  → subnet (public xanh lá, private xanh ngọc); Auto Scaling group vắt qua 2 AZ.
+- Người dùng và hệ thống ngoài (Figshare, GitHub Actions) nằm ngoài khung AWS Cloud.
+- Luồng chính đi trái → phải, mũi tên vuông góc; nét đứt cho luồng phụ (DNS, pull
+  image, kiểm JWT); số tròn đen là bước, giải thích trong chú thích "Các bước".
+
+![Kiến trúc tổng thể: luồng phục vụ người dùng](diagrams/01-overview.png)
+
+![Pipeline dữ liệu, ML và streaming](diagrams/02-data-ml-streaming.png)
+
+Sơ đồ backup và DR (trang 3) nằm ở [backup-dr.md](backup-dr.md#4-chiến-lược-dr).
+
+Bản Mermaid dưới đây là sơ đồ logic dạng text (render trực tiếp trên GitHub, dễ diff
+khi review):
+
 ```mermaid
 flowchart LR
   user(["Sinh viên / Giảng viên<br/>trình duyệt"])
