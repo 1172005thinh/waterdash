@@ -11,6 +11,7 @@ This project aims for a university course assignment rather than a full-fledged 
 - Web application: Static web pages with interactive visualizations are served to users. Recommending `nginx` as the web server, `javascript` for front-end interactivity, and `java` for back-end processing.
 - ML models for prediction and imputation: The application can use supervised machine-learning models to forecast water-quality indicators and support imputation of missing WQI data.
 - Self-hosted Deployment: The dashboard is deployed on a private self-built cloud server `hungthinhcloud`. All datasets are stored in a local database, web application is also hosted on the same server. Docker is used to containerize the application. Proxy and firewall configurations are set up to ensure secure access to the dashboard. Public access is available via static WAN and domain name. Suggested domain name `waterdash.hungthinhcloud.freeddns.org`.
+- AWS Deployment (optional second target): the same Docker image on ECS Fargate, with the ML pipeline on SageMaker, backups and DR. Design and plan in [docs/aws/](docs/aws/README.md).
 
 ## Who gonna use it?
 

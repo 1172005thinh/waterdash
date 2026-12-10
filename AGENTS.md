@@ -25,7 +25,8 @@ simple, explainable, demo-able solutions over enterprise machinery.
 | `backend/` | FastAPI service (`app/`) + scripts (download, ETL, OpenAPI export) | v1 read API done |
 | `docs/api/` | API contract for the frontend (`openapi.json`, README with examples) | Generated |
 | `web/` | Static frontend served by nginx | Planned |
-| `deploy/` | `docker-compose.yml`, nginx config, TLS | Planned |
+| `docs/aws/` | AWS deployment design (architecture, SageMaker, backup/DR, cost) and task plan | Design done |
+| `deploy/` | `docker-compose.yml`, nginx config, TLS; `deploy/aws/` for Terraform, SageMaker pipeline, Lambdas | Planned |
 
 Do not create parallel structures; extend these folders.
 
