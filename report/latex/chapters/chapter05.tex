@@ -1,0 +1,54 @@
+\chapter{KIỂM THỬ VÀ ĐÁNH GIÁ}
+
+\section{Dữ liệu và thực nghiệm mô hình}
+File \texttt{weekly.csv} có dung lượng 28,632,561 byte; MD5 đo tại khảo sát là \nolinkurl{e5359de0f0ba74b9e684b74205b6ad97}, khớp \texttt{data/README.md}. README ghi 149 site và 217,751 dòng toàn file. Metrics ghi 54,697 hàng panel chỉ báo tuần và 49,148 ví dụ supervised; đây là phạm vi lọc khác nhau.
+
+Tài liệu dự án ghi nguồn Figshare chưa nêu giấy phép dữ liệu. Nhóm cần xác nhận quyền sử dụng trước khi công khai dashboard; báo cáo giữ lại trích dẫn dataset và không suy diễn license \cite{figshare,waterdash}.
+
+Metrics ghi mô hình CODMn với horizon 7 ngày, 149 sites, mô hình \nolinkurl{gradient_boosting_residual}, chiến lược \nolinkurl{persistence_residual} và dữ liệu test đến 24/12/2018. MAE/RMSE có đơn vị mg/L; R² không đơn vị. Đây là đánh giá offline, không phải đo độ trễ/throughput của API hoặc Cloud.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Kết quả CODMn; baseline được so sánh trên các dòng có lag-1}
+\begin{tabularx}{\textwidth}{L r r r r}
+\toprule
+\textbf{Kết quả test} & \textbf{n} & \textbf{MAE (mg/L)} & \textbf{RMSE (mg/L)} & \textbf{R²}\\
+\midrule
+Mô hình, toàn test & 8,984 & 0.5837 & 1.0659 & 0.8356\\
+Mô hình, mẫu so sánh & 8,946 & 0.5793 & 1.0521 & 0.8394\\
+Persistence baseline & 8,946 & 0.5889 & 1.0843 & 0.8294\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Trên 8,946 trường hợp so sánh được, mô hình giảm MAE từ 0.5889 xuống 0.5793 mg/L (xấp xỉ 1.6\%) và RMSE từ 1.0843 xuống 1.0521 mg/L. Mức chênh lệch nhỏ, chỉ mô tả tập test lịch sử; không chứng minh ưu thế vận hành hoặc khả năng khái quát ngoài giai đoạn được đánh giá.
+
+\section{Kết quả nội suy}
+\texttt{docs/imputation.md} ghi nhận 28,065 giá trị được điền, tương đương 37.0\% ô trống được xét; linear được chọn cho cả bốn chỉ báo sau masked evaluation. Trong gap 1–4 tuần, MAE linear thấp hơn LOCF khoảng 21–28\% tùy chỉ báo/gap. Gap dài hơn 4 tuần và outage ở biên chuỗi vẫn để trống. Đây là đánh giá xử lý dữ liệu, không phải benchmark Cloud.
+
+\section{Kiểm thử phần mềm và triển khai}
+Repository có tests cho API, ETL, phân lớp, nội suy, forecast, CSV export và ML. Không thấy log pytest/CI gần đây nên không xác nhận số lượng test đạt. Trong khảo sát này, \texttt{docker compose config --quiet} kết thúc thành công và checksum CSV được xác nhận. Không chạy test suite hay benchmark tải.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Bằng chứng kiểm thử và vận hành có trong workspace}
+\begin{tabularx}{\textwidth}{p{0.16\textwidth}p{0.30\textwidth}L}
+\toprule
+\textbf{Hạng mục} & \textbf{Bằng chứng} & \textbf{Kết luận}\\
+\midrule
+Compose & \texttt{docker compose config --quiet} & YAML hợp lệ; chưa khởi động stack\\
+Dữ liệu & MD5 weekly.csv & Khớp checksum tài liệu\\
+Tests & source \texttt{tests/} & Có test code; chưa xác nhận pass\\
+Server deployment & không có log/ảnh & hungthinhcloud chưa được xác minh\\
+Load test & không có kết quả & Không báo latency, throughput, concurrency, error rate\\
+Resource/cost & không có metric/hóa đơn & Không nêu CPU, RAM, availability hay chi phí thực\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Đánh giá kiến trúc}
+Ưu điểm: triển khai gọn; web/API tách biệt; database chỉ đọc ở API; ETL thay DB nguyên tử; target Docker riêng; healthcheck và rate limit được khai báo; dữ liệu nội suy tách khỏi quan trắc thật.
+
+Giới hạn: một host và một SQLite file là điểm lỗi đơn; không có autoscaling, load balancing hay backup hiện thực; cấu hình HTTP mặc định; thiếu auth, CI/CD và giám sát tập trung; chưa đo tải/tài nguyên. Bằng chứng hiện tại cho thấy thực hành container trên hạ tầng nhóm quản lý, chưa đủ để gọi hệ thống cloud-native hoặc có HA đa vùng.

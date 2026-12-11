@@ -1,0 +1,41 @@
+\chapter{PHÂN TÍCH VÀ THIẾT KẾ KIẾN TRÚC CLOUD}
+
+\section{Yêu cầu hệ thống và Cloud}
+Yêu cầu vận hành là cập nhật dữ liệu lặp lại, tách endpoint đọc khỏi ETL ghi, đưa web và API qua một cổng HTTP, kiểm tra readiness trước khi mở frontend và mô tả hạ tầng bằng cấu hình khai báo. Quy mô hướng tới dashboard học tập, không phải tải lớn hoặc dịch vụ đa vùng.
+
+\section{Kiến trúc tổng thể}
+Luồng online: trình duyệt nhận web tĩnh từ Nginx; REST request đi qua \texttt{/api/} được proxy đến API container. FastAPI điều phối router → service → repository, kiểm tra tham số, đọc SQLite chỉ đọc và trả JSON/CSV. ETL là luồng ngoại tuyến riêng. API không nạp mô hình ML cho mỗi request.
+
+\imgfigure{02_cloud_architecture}{Kiến trúc self-hosted theo Compose; khung máy chủ do nhóm quản lý, không có dịch vụ AWS trong luồng hiện hành.}{fig:cloud-architecture}
+
+\section{Mô hình dịch vụ và trạng thái thành phần}
+Hệ thống là ứng dụng container trên một máy chủ nhóm quản lý. Nếu host là VM do nhà cung cấp cấp phát, phần hạ tầng có thể thuộc IaaS; nhưng repository không xác nhận nhà cung cấp hay cấu hình VM. Ứng dụng web cho người dùng không đồng nghĩa có bằng chứng cung cấp SaaS bởi nhà cung cấp Cloud.
+
+AWS ECS Fargate, ALB, S3, API Gateway, Cognito, SageMaker và CloudWatch chỉ xuất hiện trong thiết kế. ROADMAP đánh dấu A2–A18 là todo; không thấy Terraform hay log AWS. Chúng không được vẽ như tài nguyên đang chạy.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Trạng thái xác minh các thành phần theo cấu hình và ROADMAP}\label{tab:verification-status}
+\begin{tabularx}{\textwidth}{p{0.23\textwidth}p{0.16\textwidth}L}
+\toprule
+\textbf{Thành phần} & \textbf{Trạng thái} & \textbf{Bằng chứng / cách hiểu}\\
+\midrule
+API, ETL, SQLite, frontend & Implemented & Mã nguồn và OpenAPI hiện diện\\
+Dockerfile, Compose, Nginx & Configured & Cấu hình hợp lệ; chưa chứng minh đang chạy server\\
+hungthinhcloud & Unverified & Có tên server nhưng thiếu OS, URL, log triển khai\\
+TLS public & Unverified & Chỉ có \texttt{tls.conf.example}; Compose mặc định HTTP :8080\\
+AWS, SageMaker, backup/DR & Designed / Planned & Tài liệu có; chưa có hạ tầng triển khai\\
+GitHub Actions & Planned & B7 todo; không có workflow CI\\
+Load test/monitoring & Unverified & Không thấy kết quả tải hay dashboard vận hành\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Mạng và biên truy cập}
+Compose tạo mạng bridge mặc định. Nginx publish host port 8080; API chỉ nghe port 8000 trong mạng Compose và không có port mapping ra host. Nginx gọi upstream bằng hostname \texttt{api}. Không có cấu hình subnet, firewall hoặc security group trong repository. Vì vậy, inbound đến host phụ thuộc cấu hình ngoài workspace.
+
+\section{Khả năng mở rộng và chịu lỗi}
+Stack khai báo một service web và một API trên một host; không có replicas, load balancer, cluster, autoscaling hay đa vùng. Restart policy giúp khởi động lại container khi tiến trình dừng; health check phát hiện API chưa sẵn sàng. Đây không phải HA cấp máy chủ: khi host hoặc đĩa dừng, không có node dự phòng hay replica tự động.
+
+SQLite giảm số dịch vụ phải vận hành. ETL ghi DB tạm, commit và dùng \texttt{os.replace} để thay file hoàn chỉnh. Thiết kế ưu tiên đơn giản, nhưng chưa có số liệu xác nhận giới hạn tải; cập nhật file cần được vận hành trong môi trường filesystem phù hợp và không có kết nối cũ giữ file mở.

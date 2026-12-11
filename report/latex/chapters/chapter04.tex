@@ -1,0 +1,69 @@
+\chapter{HIỆN THỰC VÀ TRIỂN KHAI CLOUD}
+
+\section{Container và cấu hình Compose}
+Dockerfile dùng \texttt{python:3.11-slim}, cài dependency, tạo user \texttt{waterdash}, copy backend và ml, khai báo health check rồi chạy Uvicorn. Target test thêm công cụ phát triển; target ml có entrypoint SageMaker; target api là backend runtime. Frontend dùng \texttt{nginx:1.27-alpine}, không có bước build Node.
+
+\imgfigure{03_deployment}{Sơ đồ ba service Compose; ETL và test chạy theo profile, không phải tiến trình thường trực.}{fig:deployment}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Cấu hình các service trong Docker Compose}\label{tab:compose-services}
+\begin{tabularx}{\textwidth}{p{0.14\textwidth}p{0.34\textwidth}L}
+\toprule
+\textbf{Service} & \textbf{Cấu hình} & \textbf{Dữ liệu và tiến trình}\\
+\midrule
+api & target api; Python 3.11; :8000 nội bộ & user \texttt{waterdash}; \texttt{cap\_drop ALL}; \texttt{no-new-privileges}; data/model :ro; \texttt{restart unless-stopped}\\
+web & \texttt{nginx:1.27-alpine}; host 8080 → :80 & web và Nginx config mount :ro; phụ thuộc API healthy\\
+etl & profile etl; target api & one-shot theo lệnh; mount data để ETL ghi\\
+test & profile test; target test & pytest theo lệnh; bind mount source vào \texttt{/app}\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Luồng dữ liệu và ETL}
+Script tải dữ liệu từ Figshare và kiểm tra MD5. ETL kiểm tra cột cần thiết, ngày thứ Hai, kiểu số, tọa độ, khóa trùng và tính nhất quán tọa độ; sau đó gắn quality flag. Giá trị implausible bị đánh dấu invalid, giá trị làm sạch thành NULL nhưng \texttt{raw\_value} được giữ. Giá trị suspect được giữ và gắn cờ \cite{gb3838,waterdash}.
+
+Nội suy xử lý riêng từng cặp site × indicator; chỉ lấp gap tối đa 4 tuần có quan sát thật ở cả hai đầu. Giá trị nội suy nằm trong bảng riêng. Nếu model artifact tồn tại, ETL tái sử dụng \texttt{ml/forecasting.py} để sinh dự báo CODMn; thiếu artifact thì bỏ qua. Database được ghi vào file tạm, commit, đóng kết nối, rồi thay file đích bằng \texttt{os.replace}.
+
+\imgfigure{04_data_flow}{Luồng dữ liệu từ nguồn, qua ETL và database tới API và trình duyệt.}{fig:data-flow}
+\imgfigure{05_request_workflow}{Luồng request online và nạp dữ liệu ngoại tuyến.}{fig:request-workflow}
+
+\section{API và dữ liệu}
+API v1 tổ chức endpoint theo resource, trả schema hóa và chuẩn hóa lỗi. Có endpoint overview, alerts, sites, measurements, CSV export, forecasts, imputation, indicators, dataset và health. API chỉ đọc; config đến từ biến \texttt{WATERDASH\_*} đọc qua pydantic-settings.
+
+Ở phía trình duyệt, trang HTML tải thư viện Leaflet và ECharts từ jsDelivr, font từ Google Fonts và bản đồ nền từ dịch vụ tile của OpenStreetMap \cite{waterdash}. Đây là phụ thuộc ngoài lúc chạy giao diện, không phải dịch vụ do nhóm triển khai hoặc dịch vụ Cloud của dự án; dashboard cần kết nối Internet để tải các tài nguyên này.
+
+\imgfigure{06_database_storage}{Cấu trúc lưu trữ dẫn xuất; API đọc SQLite ở mode=ro còn ETL có quyền ghi.}{fig:database-storage}
+
+\subsection{Giao diện dashboard}
+Bốn ảnh sau minh họa lần lượt trang tổng quan, trang chi tiết điểm quan trắc, đánh giá nội suy và thiết lập/cảnh báo. Mốc dữ liệu hiển thị trên các ảnh là 24/12/2018, tương ứng \texttt{data\_end} của dataset chứ không phải ngày hiện tại. Các ảnh xác nhận giao diện được thể hiện trong báo cáo, nhưng không chứng minh deployment trên \texttt{hungthinhcloud}, trạng thái API tại thời điểm nộp hay hiệu năng hệ thống.
+
+\screenfigure{ui-overview.jpg}{Trang tổng quan Waterdash với bản đồ điểm quan trắc, phân bố cấp chất lượng và cảnh báo.}{fig:ui-overview}
+\screenfigure{ui-site-detail.jpg}{Trang chi tiết điểm quan trắc với dự báo CODMn, biểu đồ các chỉ báo và chuỗi số liệu tuần.}{fig:ui-site-detail}
+\screenfigure{ui-imputation.jpg}{Trang đánh giá phương pháp nội suy theo chỉ báo và độ dài khoảng trống.}{fig:ui-imputation}
+\screenfigure{ui-settings-alerts.jpg}{Trang thiết lập giao diện và danh sách cảnh báo ở chế độ tối.}{fig:ui-settings-alerts}
+
+\section{Bảo mật và giới hạn}
+\begin{table}[htbp]
+\centering
+\small
+\caption{Cơ chế bảo mật hiện có và giới hạn xác minh}
+\begin{tabularx}{\textwidth}{p{0.16\textwidth}p{0.36\textwidth}L}
+\toprule
+\textbf{Lớp} & \textbf{Cấu hình} & \textbf{Giới hạn}\\
+\midrule
+Container API & USER \texttt{waterdash}; \texttt{cap\_drop ALL}; \texttt{no-new-privileges} & Không giới hạn CPU/RAM trong Compose\\
+File data/model & Volume :ro cho API & Backup và quyền host ở ngoài repository\\
+HTTP headers & nosniff, SAMEORIGIN, Referrer, Permissions & HSTS chỉ có ở TLS example\\
+Rate limit & 20 r/s/IP, burst 40, nodelay & Chưa có load evidence\\
+API & CORS allowlist; SQL tham số; lỗi chuẩn & Không thấy xác thực người dùng\\
+TLS & Ví dụ TLS 1.2/1.3 riêng & Không có chứng chỉ hay bằng chứng đang dùng\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Không đưa secret vào báo cáo. \texttt{.env.example} chỉ chứa giá trị mẫu, \texttt{.env} nằm trong gitignore. API chưa có xác thực/ủy quyền cho người dùng. Trước khi công khai, cần xác minh HTTPS, firewall, xác thực và giấy phép dataset.
+
+\section{Vận hành, quan sát và CI/CD}
+Health check kiểm tra \texttt{/api/v1/health}; restart policy là \texttt{unless-stopped}. Compose profile etl và test chạy job theo lệnh. Không thấy cấu hình log retention, tập trung log, alert, tracing, dashboard, backup hoặc runbook trong stack. Không có \texttt{.github/workflows}; B7 todo. Hướng dẫn dựng là lệnh thủ công \texttt{docker compose up -d --build}, nhưng thiếu log/ảnh/release record chứng minh triển khai trên máy chủ.
