@@ -1,0 +1,103 @@
+\documentclass[12pt,a4paper,oneside]{report}
+
+\usepackage[a4paper,top=2.6cm,bottom=2.5cm,left=3cm,right=2.5cm,headheight=15pt]{geometry}
+\usepackage{fontspec}
+\usepackage{polyglossia}
+\setmainlanguage{vietnamese}
+\setmainfont{Times New Roman}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{chngcntr}
+\usepackage{hyperref}
+\usepackage{xurl}
+\usepackage{xcolor}
+\usepackage{microtype}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!45!black,
+  urlcolor=blue!55!black,
+  citecolor=blue!45!black,
+  pdftitle={Water quality monitoring, imputation and prediction},
+  pdfauthor={Nhóm 9}
+}
+
+\setlength{\parindent}{0.8cm}
+\setlength{\parskip}{4pt}
+\setlength{\headheight}{15pt}
+\setlength{\tabcolsep}{4.5pt}
+\renewcommand{\arraystretch}{1.2}
+\counterwithout{figure}{chapter}
+\counterwithout{table}{chapter}
+\renewcommand{\thefigure}{\arabic{figure}}
+\renewcommand{\thetable}{\arabic{table}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\captionsetup{font=small,labelfont=bf,justification=centering}
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries\centering\Large}
+  {\chaptername\ \thechapter}{8pt}{\Large}
+\titlespacing*{\chapter}{0pt}{-15pt}{18pt}
+\titleformat{\section}{\normalfont\bfseries\large}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\normalfont\bfseries\normalsize}{\thesubsection}{0.7em}{}
+\setlist[enumerate]{leftmargin=1.1cm,itemsep=3pt,topsep=3pt}
+\setlist[itemize]{leftmargin=1.1cm,itemsep=2pt,topsep=3pt}
+\setlength{\emergencystretch}{3em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Điện toán đám mây}
+\fancyhead[R]{\small CO3141}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+\fancypagestyle{plain}{
+  \fancyhf{}
+  \fancyhead[L]{\small Điện toán đám mây}
+  \fancyhead[R]{\small CO3141}
+  \fancyfoot[C]{\thepage}
+  \renewcommand{\headrulewidth}{0.4pt}
+}
+
+\newcommand{\sourcecaption}[1]{%
+  \par\smallskip{\footnotesize\itshape Nguồn: #1\par}}
+\newcommand{\imgfigure}[3]{%
+  \begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth,height=0.46\textheight,keepaspectratio]{figures/#1.png}
+    \caption{#2}\label{#3}
+    \sourcecaption{Nhóm thực hiện, dựng từ cấu hình và mã nguồn trong workspace.}
+  \end{figure}}
+\newcommand{\screenfigure}[3]{%
+  \begin{figure}[p]
+    \centering
+    \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{figures/#1}
+    \caption{#2}\label{#3}
+    \sourcecaption{Ảnh chụp giao diện do nhóm cung cấp; chỉ minh họa UI, không xác minh trạng thái triển khai hoặc hiệu năng.}
+  \end{figure}}
+
+\begin{document}
+\input{frontmatter/cover}
+\pagenumbering{roman}
+\input{frontmatter/acknowledgement}
+\tableofcontents
+\listoffigures
+\listoftables
+\input{frontmatter/abbreviations}
+\clearpage
+\pagenumbering{arabic}
+
+\input{chapters/chapter01}
+\input{chapters/chapter02}
+\input{chapters/chapter03}
+\input{chapters/chapter04}
+\input{chapters/chapter05}
+\input{chapters/chapter06}
+\input{backmatter/references}
+\input{backmatter/appendix}
+\end{document}

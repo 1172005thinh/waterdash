@@ -1,0 +1,30 @@
+\chapter{CƠ SỞ LÝ THUYẾT VÀ CÔNG NGHỆ}
+
+\section{Cloud Computing và mô hình triển khai}
+NIST mô tả Cloud Computing là truy cập mạng theo nhu cầu tới tập tài nguyên có thể cấu hình, được cấp phát và thu hồi nhanh \cite{nist}. Waterdash dùng Docker Compose để quản lý container trên một máy chủ self-hosted. Đây là triển khai ứng dụng container trên hạ tầng nhóm quản lý; không có bằng chứng về IaaS/PaaS công cộng trong môi trường hiện tại, nên báo cáo không gọi đây là triển khai AWS.
+
+\section{Container và điều phối dịch vụ}
+Container đóng gói tiến trình và thư viện trong môi trường cô lập. Dockerfile dùng chung stage Python nền, rồi tách target test, api và ml. Multi-stage build cho phép tạo ảnh theo mục đích từ một file cấu hình \cite{docker-multistage}. Compose khai báo service, mạng và ràng buộc khởi động trong YAML; mạng mặc định hỗ trợ phân giải service theo tên \cite{compose-networking}.
+
+\section{Reverse proxy, giới hạn tốc độ và health check}
+Nginx phục vụ web tĩnh và chuyển tiếp \texttt{/api/} đến FastAPI. Module proxy hỗ trợ chuyển request tới upstream \cite{nginx-proxy}. Cấu hình \texttt{limit\_req} dùng khóa địa chỉ client với tốc độ 20 request/giây, burst 40 và \texttt{nodelay}; upstream timeout được đặt 60 giây \cite{nginx-limit}. Đây là thông số trong file cấu hình, không phải kết quả tải đã đo. Compose có thể đợi dependency healthy khi \texttt{depends\_on} dùng \texttt{service\_healthy} \cite{compose-startup}; ở đây web phụ thuộc health check của API.
+
+\section{API và lưu trữ}
+FastAPI cung cấp REST API với schema Pydantic và OpenAPI \cite{fastapi,waterdash}. API mở SQLite bằng URI \texttt{mode=ro}, chế độ kết nối từ chối cập nhật dữ liệu \cite{python-sqlite}. ETL tạo database dẫn xuất mới; các request đọc không thay đổi trạng thái lưu trữ.
+
+\section{Lựa chọn công nghệ}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{p{0.20\textwidth}p{0.31\textwidth}L}
+\toprule
+\textbf{Thành phần} & \textbf{Vai trò} & \textbf{Lý do}\\
+\midrule
+Docker Compose & Quản lý web/API/job ETL/test & Một host, ít dịch vụ, dễ dựng lại\\
+Nginx & Static web + reverse proxy & Một điểm vào HTTP; API không publish host port\\
+FastAPI & REST API đọc & Schema, validation và OpenAPI\\
+SQLite & Kho dẫn xuất & Không cần DB server, API read-only\\
+Joblib / scikit-learn & Dự báo CODMn & Tính offline trong ETL\\
+\bottomrule
+\end{tabularx}
+\end{center}
+Các lựa chọn ưu tiên số thành phần ít, dễ trình bày và phù hợp phạm vi một máy chủ. Chúng không tự tạo ra đặc tính sẵn sàng cao hay khả năng mở rộng ngang.

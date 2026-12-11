@@ -1,0 +1,19 @@
+\chapter{KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}
+
+\section{Kết luận}
+Waterdash hiện thực frontend tĩnh, Nginx reverse proxy, FastAPI và SQLite qua Docker Compose. ETL xử lý dữ liệu tuần, làm sạch, nội suy gap ngắn, tùy chọn dự báo CODMn rồi xuất DB dẫn xuất để API đọc. Kiến trúc giảm số thành phần vận hành, phù hợp ứng dụng học tập chạy trên một host.
+
+Workspace xác nhận mã nguồn, cấu hình, dữ liệu và artifact ML tồn tại; cấu hình Compose và checksum đã kiểm tra. Bằng chứng chưa xác nhận server thực tế, TLS đang chạy, load test, CI/CD, backup/restore, monitoring, AWS hay chi phí Cloud. Báo cáo phân biệt thiết kế với vận hành để không phóng đại mức độ triển khai.
+
+\section{Hướng phát triển}
+\begin{enumerate}
+\item Ghi nhận OS, Docker, firewall, domain và trạng thái HTTPS; lưu log triển khai có thể kiểm tra.
+\item Bổ sung xác thực phù hợp nếu mở dashboard công khai; xác nhận license dữ liệu trước khi phát hành.
+\item Thêm CI lint/test, lưu build artifact và quy trình rollback image.
+\item Thiết lập sao lưu SQLite, retention log và diễn tập restore.
+\item Đo latency, throughput, lỗi và concurrency bằng kịch bản lặp lại; ghi cấu hình phần cứng và image.
+\item Chỉ triển khai AWS khi có quyền truy cập và kiểm soát ngân sách; ghi nhận trạng thái từng dịch vụ.
+\end{enumerate}
+
+\section{Thông tin nhóm cần bổ sung}
+Học kỳ/năm học và địa điểm không được cung cấp nên không đưa thông tin suy đoán lên bìa; chỉ bổ sung nếu biểu mẫu nộp bắt buộc. Nếu có bằng chứng triển khai trên hungthinhcloud, cập nhật ngày, trạng thái và log phù hợp. Không chuyển thông số cấu hình thành số đo thực nghiệm.

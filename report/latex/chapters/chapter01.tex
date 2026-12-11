@@ -1,0 +1,19 @@
+\chapter{GIỚI THIỆU ĐỀ TÀI}
+
+\section{Bối cảnh và vấn đề}
+Dữ liệu chất lượng nước được ghi nhận theo điểm quan trắc và tuần, nhưng tồn tại khoảng trống thời gian, giá trị cần gắn cờ chất lượng và nhu cầu tra cứu lịch sử. Waterdash chuẩn hóa dữ liệu nguồn, lưu trữ dạng có thể truy vấn, cung cấp API đọc cho dashboard và bổ sung nội suy các khoảng thiếu ngắn cùng dự báo CODMn trước một tuần.
+
+Trọng tâm Điện toán đám mây là cách chia tách giao diện, reverse proxy, API và dữ liệu; đóng gói tiến trình thành container; cấu hình mạng nội bộ, health check, mount dữ liệu và cập nhật dữ liệu dẫn xuất. Hệ thống dùng Docker Compose trên máy chủ do nhóm quản lý. Workspace không xác nhận nhà cung cấp IaaS, cấu hình máy chủ hay dịch vụ cloud công cộng đang chạy.
+
+\section{Mục tiêu và phạm vi}
+Mục tiêu là xây dựng dashboard đọc dữ liệu qua API, triển khai lặp lại bằng Compose, xử lý dữ liệu ngoại tuyến và phục vụ API theo hướng chỉ đọc. Dataset gồm 149 điểm CNEMC, từ 29/10/2007 đến 24/12/2018 và bốn chỉ báo CODMn, NH4N, DO, pH \cite{figshare,waterdash}. Dataset không có cột WQI, tỉnh hoặc lưu vực.
+
+Phạm vi Cloud gồm containerization, một máy chủ, mạng Compose, lưu trữ bind mount, reverse proxy, health check và cấu hình bảo mật. CPU/RAM server, tải đồng thời, độ trễ, throughput, availability, chi phí thực tế, TLS đang chạy, CI/CD và triển khai AWS không có bằng chứng trong workspace.
+
+\section{Phương pháp khảo sát}
+Nhóm đối chiếu tài liệu với Compose, Dockerfile, Nginx, backend/ETL, pipeline ML, schema SQLite, frontend, OpenAPI, bộ kiểm thử và hiện vật dữ liệu. Kết luận được gắn trạng thái Implemented, Configured, Designed, Planned hoặc Unverified. Số liệu ML lấy từ metrics hiện có; đó không phải benchmark tải Cloud.
+
+\section{Cấu trúc báo cáo}
+Chương 2 trình bày khái niệm Cloud liên quan. Chương 3 phân tích kiến trúc và ranh giới triển khai. Chương 4 mô tả hiện thực, luồng dữ liệu, bảo mật và vận hành. Chương 5 đánh giá bằng chứng dữ liệu, mô hình và cấu hình. Chương 6 tổng kết, nêu giới hạn và hướng phát triển.
+
+\imgfigure{01_system_overview}{Sơ đồ tổng quan hệ thống, gồm người dùng, frontend, Nginx, API, SQLite, ETL và nguồn dữ liệu.}{fig:system-overview}
