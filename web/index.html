@@ -46,17 +46,30 @@
           <span class="nav-icon" data-icon="sliders"></span>
           <span class="nav-label" data-i18n="nav.settings">Settings</span>
         </a>
+        <a class="nav-tab" href="#/admin" data-route="admin">
+          <span class="nav-icon" data-icon="upload"></span>
+          <span class="nav-label" data-i18n="nav.admin">Admin</span>
+        </a>
       </nav>
 
       <div class="topbar-actions">
+        <a
+          id="active-standard-pill"
+          class="status-pill"
+          href="#/settings"
+          title="Switch water quality standard or dataset"
+        >
+          <span class="pill-icon" data-icon="shieldCheck"></span>
+          <strong id="active-standard-label" class="mono">VN_WQI</strong>
+        </a>
         <div
           id="data-as-of-pill"
           class="status-pill"
-          title="Latest week in dataset (historical CNEMC data)"
+          title="Latest observation date in active dataset"
         >
           <span class="pill-icon" data-icon="calendar"></span>
           <span class="pill-prefix" data-i18n="header.asOf">As of</span>
-          <strong id="data-as-of-date" class="mono">2018-12-24</strong>
+          <strong id="data-as-of-date" class="mono">—</strong>
         </div>
 
         <button
@@ -103,12 +116,12 @@
       <div class="footer-citation">
         <span class="footer-icon" data-icon="database"></span>
         <span id="footer-citation-text">
-          Lin, J. et al. (2023). A water quality dataset in China. figshare.
+          Pham, T. L. et al. (2026). Northern Ho Chi Minh City water quality monitoring data (2013–2024). Zenodo (CC-BY-4.0).
         </span>
         <a
           id="footer-doi-link"
           class="footer-link mono"
-          href="https://doi.org/10.6084/m9.figshare.22584742.v2"
+          href="https://doi.org/10.5281/zenodo.23800911"
           target="_blank"
           rel="noopener noreferrer"
         >

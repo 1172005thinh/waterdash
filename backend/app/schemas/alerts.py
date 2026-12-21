@@ -6,8 +6,9 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from backend.app.domain.classes import ClassLabel
+from backend.app.schemas.standards import EvaluationOut
 
-AlertReason = Literal["worse_than_iii", "class_drop"]
+AlertReason = Literal["worse_than_iii", "class_drop", "poor_quality", "quality_drop"]
 AlertSeverity = Literal["warning", "critical"]
 
 
@@ -17,11 +18,16 @@ class AlertOut(BaseModel):
     site_id: str
     site_name: str
     date: date
-    water_class: ClassLabel = Field(alias="class", serialization_alias="class")
-    deciding_indicator: str
-    class_estimated: bool
-    previous_date: date | None
-    previous_class: ClassLabel | None
+    water_class: ClassLabel | None = Field(
+        default=None, alias="class", serialization_alias="class"
+    )
+    deciding_indicator: str | None = None
+    class_estimated: bool = False
+    previous_date: date | None = None
+    previous_class: ClassLabel | None = None
+    evaluation: EvaluationOut | None = None
+    previous_level: str | None = None
+    previous_score: float | None = None
     reasons: list[AlertReason]
     severity: AlertSeverity
     is_active: bool

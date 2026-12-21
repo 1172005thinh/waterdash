@@ -1511,3 +1511,60 @@ select {
     padding: 14px;
   }
 }
+
+/* Admin Wizard & Multi-Standard Extensions */
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.admin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.input-sm {
+  height: 30px;
+  padding: 0 8px;
+  font-size: 0.8rem;
+}
+
+/* Standardized Vietnam archipelago & East Sea map labels */
+.map-geo-label {
+  pointer-events: none;
+  text-align: center;
+  line-height: 1.2;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.map-geo-island {
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #164e63;
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.95), 0 1px 2px rgba(255, 255, 255, 0.9);
+}
+
+.map-geo-island span {
+  font-size: 0.64rem;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+.map-geo-sea {
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+  font-style: italic;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #0e7490;
+  opacity: 0.78;
+  text-shadow: 0 0 4px rgba(255, 255, 255, 0.9);
+}

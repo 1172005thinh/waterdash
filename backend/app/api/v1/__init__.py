@@ -1,8 +1,10 @@
 from fastapi import APIRouter
 
 from backend.app.api.v1.routers import (
+    admin,
     alerts,
     dataset,
+    datasets,
     forecasts,
     health,
     imputation,
@@ -10,12 +12,15 @@ from backend.app.api.v1.routers import (
     measurements,
     overview,
     sites,
+    standards,
 )
 
 api_router = APIRouter()
 for module in (
     health,
     dataset,
+    datasets,
+    standards,
     indicators,
     sites,
     measurements,
@@ -23,5 +28,6 @@ for module in (
     overview,
     alerts,
     forecasts,
+    admin,
 ):
     api_router.include_router(module.router)

@@ -33,11 +33,12 @@ Do not create parallel structures; extend these folders.
 ## Stack
 
 - Python 3.11, virtualenv in `.venv/`
-- Backend: **FastAPI** + Pydantic v2 + Uvicorn
-- Database: **SQLite** (file mounted as a Docker volume in production)
+- Backend: **FastAPI** + Pydantic v2 + Uvicorn + SQLAlchemy 2.0 Core + `psycopg` v3 + `pyarrow`
+- Database & Data Lake: **PostgreSQL 16** (Amazon RDS compatible, native yearly `PARTITION BY RANGE (date)` on `measurements`) + Hive-partitioned Snappy **Apache Parquet** (`data/parquet/`)
+- Standards: **VN_WQI** (Decision `1460/QĐ-TCMT`), **AWQI** (QCVN 08:2023/BTNMT), and **GB 3838-2002**
 - ML: pandas, numpy, scikit-learn, joblib (`ml/requirements.txt`)
-- Frontend: static HTML/CSS/ES-modules (Leaflet + ECharts), served by nginx
-- Deployment: Docker / docker-compose, nginx reverse proxy
+- Frontend: static HTML/CSS/ES-modules (Leaflet + ECharts) including Admin CSV cleaning/ingestion wizard, served by nginx
+- Deployment: Docker / docker-compose (`postgres:16-alpine` + `api` + `nginx`), AWS RDS + S3/Parquet/Athena docs in `docs/aws/`
 
 ## Commands
 
@@ -105,7 +106,9 @@ If a command here is wrong or missing, fix this file in the same change.
 - All endpoints under `/api/v1`. Plural kebab-case resources, e.g.
   `/api/v1/overview`, `/api/v1/alerts`, `/api/v1/sites`, `/api/v1/sites/{site_id}`,
   `/api/v1/sites/{site_id}/measurements`, `/api/v1/sites/{site_id}/measurements.csv`,
-  `/api/v1/forecasts`.
+  `/api/v1/sites/{site_id}/measurements.parquet`, `/api/v1/forecasts`,
+  `/api/v1/standards`, `/api/v1/datasets`, `/api/v1/config`, and token-protected
+  `/api/v1/admin/*` (CSV inspect/preview/export, dataset ingest/delete, rule presets, config).
 - Request/response models are Pydantic schemas; never return raw DataFrames or ORM rows.
 - Error body: `{"error": {"code": "...", "message": "...", "details": [...]}}`.
   Use proper status codes (404, 422, 500); never leak stack traces or SQL.

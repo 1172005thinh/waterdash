@@ -1,9 +1,24 @@
-import { getAlerts, getDataset, getHealth, getIndicators } from "./api.js";
+import {
+  getAlerts,
+  getConfig,
+  getDataset,
+  getDatasets,
+  getHealth,
+  getIndicators,
+  getStandards,
+} from "./api.js";
 import { hydrateIcons, icon } from "./icons.js";
 import { applyStaticI18n, t } from "./i18n.js";
 import { createRouter } from "./router.js";
-import { getState, setPrefs, setRuntime, subscribe } from "./store.js";
-import { alertRowHtml, escapeHtml, renderEmptyState, showToast } from "./ui.js";
+import {
+  getActiveContext,
+  getStandardSpec,
+  getState,
+  setPrefs,
+  setRuntime,
+  subscribe,
+} from "./store.js";
+import { alertRowHtml, renderEmptyState, showToast } from "./ui.js";
 
 const THEME_CYCLE = ["auto", "light", "dark"];
 
@@ -33,10 +48,36 @@ function updateLangButton() {
   if (label) label.textContent = lang.toUpperCase();
 }
 
+function updateContextPill() {
+  const ctx = getActiveContext();
+  const stdSpec = getStandardSpec(ctx.standard);
+  const labelEl = document.getElementById("active-standard-label");
+  if (labelEl) {
+    const short =
+      ctx.standard === "vn_wqi"
+        ? "VN_WQI"
+        : ctx.standard === "awqi"
+        ? "AWQI"
+        : "GB 3838";
+    const defaultDs = getState().appConfig?.active_dataset_id || "vn-hcmc-2013-2024";
+    labelEl.textContent =
+      ctx.datasetId && ctx.datasetId !== defaultDs ? `${short} · ${ctx.datasetId}` : short;
+  }
+  const footerStd = document.getElementById("footer-standard-link");
+  if (footerStd && stdSpec) {
+    const safeUrl = safeHttpUrl(stdSpec.url);
+    if (safeUrl) footerStd.setAttribute("href", safeUrl);
+    footerStd.setAttribute("title", stdSpec.name);
+    const firstSpan = footerStd.querySelector("span");
+    if (firstSpan) firstSpan.textContent = stdSpec.short_name;
+  }
+}
+
 function updateHeaderTexts() {
   applyStaticI18n(document);
   updateThemeButton();
   updateLangButton();
+  updateContextPill();
 
   const asOfPill = document.getElementById("data-as-of-pill");
   if (asOfPill) asOfPill.setAttribute("title", t("header.asOfTip"));
@@ -72,7 +113,13 @@ function renderDrawerBody() {
   const filtered =
     drawerAlertFilter === "all"
       ? rows
-      : rows.filter((a) => (a.reasons || []).includes(drawerAlertFilter));
+      : drawerAlertFilter === "worse_than_iii"
+      ? rows.filter((a) =>
+          (a.reasons || []).some((r) => r === "worse_than_iii" || r === "poor_quality")
+        )
+      : rows.filter((a) =>
+          (a.reasons || []).some((r) => r === "class_drop" || r === "quality_drop")
+        );
 
   body.innerHTML = filtered.length
     ? filtered.map(alertRowHtml).join("")
@@ -147,17 +194,16 @@ function closeAlertsDrawer() {
   }
 }
 
-async function hydrateAppChrome() {
+async function refreshContextChrome() {
   try {
-    const [health, dataset, indRes, alertsRes] = await Promise.all([
-      getHealth().catch(() => null),
+    const [dataset, alertsRes, datasetsRes] = await Promise.all([
       getDataset().catch(() => null),
-      getIndicators().catch(() => null),
       getAlerts({ limit: 200 }).catch(() => null),
+      getDatasets().catch(() => null),
     ]);
 
-    if (!health || health.status !== "ok" || health.database !== "ok") {
-      showToast("API / DB unavailable", "warn");
+    if (datasetsRes) {
+      setRuntime({ datasets: datasetsRes.data || [] });
     }
 
     if (dataset) {
@@ -170,18 +216,13 @@ async function hydrateAppChrome() {
 
       const doiEl = document.getElementById("footer-doi-link");
       const safeDatasetUrl = safeHttpUrl(dataset.url);
-      if (doiEl && safeDatasetUrl) doiEl.setAttribute("href", safeDatasetUrl);
-    }
-
-    if (indRes) {
-      setRuntime({ indicators: indRes });
-      const stdEl = document.getElementById("footer-standard-link");
-      const safeStdUrl = safeHttpUrl(indRes.standard?.url);
-      if (stdEl && safeStdUrl) {
-        stdEl.setAttribute("href", safeStdUrl);
-        stdEl.setAttribute("title", indRes.standard.name || "GB 3838-2002");
-      } else if (stdEl && indRes.standard?.name) {
-        stdEl.setAttribute("title", indRes.standard.name);
+      if (doiEl) {
+        if (safeDatasetUrl) {
+          doiEl.setAttribute("href", safeDatasetUrl);
+          doiEl.classList.remove("hidden");
+        } else {
+          doiEl.classList.add("hidden");
+        }
       }
     }
 
@@ -189,6 +230,36 @@ async function hydrateAppChrome() {
       setRuntime({ alerts: alertsRes });
       updateAlertsBadge(alertsRes);
     }
+    updateContextPill();
+  } catch (err) {
+    showToast(err.message || "Refresh warning", "warn");
+  }
+}
+
+async function hydrateAppChrome() {
+  try {
+    const [health, appConfig, standardsRes, indRes] = await Promise.all([
+      getHealth().catch(() => null),
+      getConfig().catch(() => null),
+      getStandards().catch(() => null),
+      getIndicators().catch(() => null),
+    ]);
+
+    if (!health || health.status !== "ok" || health.database !== "ok") {
+      showToast("API / DB unavailable", "warn");
+    }
+
+    if (appConfig) {
+      setRuntime({ appConfig });
+    }
+    if (standardsRes) {
+      setRuntime({ standards: standardsRes.data || [] });
+    }
+    if (indRes) {
+      setRuntime({ indicators: indRes });
+    }
+
+    await refreshContextChrome();
   } catch (err) {
     showToast(err.message || "Initialization warning", "warn");
   }
@@ -201,7 +272,7 @@ function bootstrap() {
   updateHeaderTexts();
 
   const viewContainer = document.getElementById("view");
-  const router = createRouter(viewContainer, { openAlertsDrawer });
+  const router = createRouter(viewContainer, { openAlertsDrawer, refreshContextChrome });
 
   document.getElementById("theme-toggle-btn")?.addEventListener("click", () => {
     const current = getState().theme;
@@ -231,7 +302,6 @@ function bootstrap() {
     renderDrawerBody();
   });
 
-  // Close drawer when clicking an alert link inside it
   document.getElementById("drawer-body")?.addEventListener("click", (e) => {
     if (e.target.closest("a.alert-row")) {
       closeAlertsDrawer();
@@ -275,6 +345,14 @@ function bootstrap() {
         renderDrawerBody();
       }
     }
+    if (event.type === "context") {
+      updateContextPill();
+      refreshContextChrome();
+      const handle = router.getHandle();
+      if (handle?.onContextChange) {
+        handle.onContextChange(st);
+      }
+    }
     if (event.type === "prefs" || event.type === "theme-resolved") {
       updateHeaderTexts();
       const handle = router.getHandle();
@@ -292,8 +370,9 @@ function bootstrap() {
     }, 120);
   });
 
-  router.start();
-  hydrateAppChrome();
+  hydrateAppChrome().finally(() => {
+    router.start();
+  });
 }
 
 bootstrap();

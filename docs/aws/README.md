@@ -7,6 +7,8 @@ Thiết kế và kế hoạch triển khai waterdash lên AWS, song song với p
 |---|---|
 | [diagrams/](diagrams/) | Sơ đồ AWS bằng icon chính thức: `waterdash-aws.drawio` (nguồn, 4 trang: toàn cảnh + 3 trang chi tiết) và ảnh PNG xuất từ đó |
 | [architecture.md](architecture.md) | Kiến trúc tổng thể (sơ đồ), luồng xử lý, mạng, bảo mật, scale, HA, giám sát, quyết định kiến trúc |
+| [rds-parquet-migration.md](rds-parquet-migration.md) | Di chuyển DB sang Amazon RDS PostgreSQL 16 (RANGE partitioning) + S3 Apache Parquet + Glue/Athena DDL |
+| [handoff-deploy-guide.md](handoff-deploy-guide.md) | **Hướng dẫn bàn giao deploy lên AWS (`waterdash-dev`)**: add-on RDS PG16, CloudFront `/api/v1/admin/*`, S3 Parquet sync, smoke test |
 | [ml-sagemaker.md](ml-sagemaker.md) | Đưa phần ML (`ml/`) và imputation lên SageMaker: pipeline, registry, batch transform |
 | [backup-dr.md](backup-dr.md) | Backup, khôi phục, DR liên region, RPO/RTO, diễn tập |
 | [cost.md](cost.md) | Ước tính chi phí, cách giảm chi phí, checklist tắt tài nguyên |

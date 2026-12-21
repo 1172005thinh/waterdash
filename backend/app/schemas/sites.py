@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from backend.app.domain.classes import ClassLabel
 from backend.app.schemas.common import PageMeta
 from backend.app.schemas.forecasts import ForecastOut
+from backend.app.schemas.standards import EvaluationOut
 
 ValueFlag = Literal["ok", "suspect", "invalid", "missing"]
 
@@ -38,6 +39,7 @@ class SiteOut(BaseModel):
     latest_class: ClassLabel | None = None
     latest_deciding_indicator: str | None = None
     latest_class_estimated: bool = False
+    latest_evaluation: EvaluationOut | None = None
 
 
 class SiteList(BaseModel):
@@ -55,6 +57,7 @@ class LatestWeek(BaseModel):
     )
     deciding_indicator: str | None = None
     class_estimated: bool = False
+    evaluation: EvaluationOut | None = None
 
 
 class SiteDetail(SiteOut):
