@@ -1,6 +1,6 @@
 import { icon } from "./icons.js";
 import { t, formatClass } from "./i18n.js";
-import { getResolvedTheme } from "./store.js";
+import { getResolvedTheme, getState } from "./store.js";
 
 const ESC_MAP = {
   "&": "&amp;",
@@ -51,6 +51,47 @@ export function classBadge(cls, estimated = false, { lg = false } = {}) {
   return `<span class="class-badge class-${escapeHtml(key)}${lg ? " lg" : ""}">${label}${estHtml}</span>`;
 }
 
+function hexToRgba(hex, alpha) {
+  if (!hex || !/^#[0-9a-fA-F]{6}$/.test(hex)) return `rgba(100, 116, 139, ${alpha})`;
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+export function evaluationColor(ev, fallbackClass = null) {
+  if (ev && ev.standard === "gb3838") {
+    return classColor(ev.level_code || fallbackClass);
+  }
+  if (ev && ev.color_hex) {
+    return ev.color_hex;
+  }
+  return classColor(fallbackClass);
+}
+
+export function evaluationBadge(ev, { lg = false, fallbackClass = null, fallbackEst = false } = {}) {
+  if (!ev || ev.standard === "gb3838") {
+    return classBadge(ev?.level_code || fallbackClass, ev?.estimated ?? fallbackEst, { lg });
+  }
+  const lang = getState().lang || "en";
+  if (!ev.level_code) {
+    const tip = ev.note ? ` title="${escapeHtml(ev.note)}"` : "";
+    return `<span class="class-badge class-unknown${lg ? " lg" : ""}"${tip}>—${ev.note ? ` ${icon("info", 11)}` : ""}</span>`;
+  }
+  const color = ev.color_hex || "#64748b";
+  const bg = hexToRgba(color, getResolvedTheme() === "dark" ? 0.22 : 0.14);
+  const scoreTxt = ev.score !== null && ev.score !== undefined ? `${Number(ev.score).toFixed(1)}` : "";
+  const labelTxt = lang === "vi" ? ev.level_label_vi || ev.level_code : ev.level_label_en || ev.level_code;
+  const partialTag = ev.partial ? `<span class="est-tag" title="${escapeHtml(ev.note || "Partial calculation")}">~</span>` : "";
+  const estTag = ev.estimated
+    ? `<span class="est-tag" title="${escapeHtml(t("common.estimatedTip"))}">${icon("sparkles", 11)}</span>`
+    : "";
+  const tip = ev.note ? ` title="${escapeHtml(ev.note)}"` : "";
+  const textColor =
+    color.toLowerCase() === "#ffff00" && getResolvedTheme() === "light" ? "#92400e" : color;
+  return `<span class="class-badge${lg ? " lg" : ""}" style="color:${escapeHtml(textColor)};background:${escapeHtml(bg)};border:1px solid ${escapeHtml(hexToRgba(color, 0.4))}"${tip}>${scoreTxt ? `<span>${escapeHtml(scoreTxt)}</span><span>·</span>` : ""}<span>${escapeHtml(labelTxt)}</span>${partialTag}${estTag}</span>`;
+}
+
 export function formatBbox(bbox) {
   if (!bbox) return "";
   const fmt = (n) => Number(n).toFixed(2);
@@ -60,15 +101,31 @@ export function formatBbox(bbox) {
 export function alertRowHtml(alert) {
   const isCrit = alert.severity === "critical";
   const sevIcon = isCrit ? "alertOctagon" : "alertTriangle";
-  const prevHtml = alert.previous_class
-    ? `<span class="mono">${escapeHtml(formatClass(alert.previous_class))} →</span>`
-    : "";
+  const ev = alert.evaluation;
+  const isMulti = ev && ev.standard !== "gb3838";
+
+  let prevHtml = "";
+  if (isMulti && alert.previous_score !== null && alert.previous_score !== undefined) {
+    prevHtml = `<span class="mono">${escapeHtml(Number(alert.previous_score).toFixed(1))} →</span>`;
+  } else if (!isMulti && alert.previous_class) {
+    prevHtml = `<span class="mono">${escapeHtml(formatClass(alert.previous_class))} →</span>`;
+  }
+
   const reasonsHtml = (alert.reasons || [])
     .map((r) => {
-      const label = r === "class_drop" ? t("alerts.drop") : t("alerts.worseThanIii");
+      const label =
+        r === "class_drop" || r === "quality_drop"
+          ? t("alerts.drop")
+          : r === "poor_quality"
+          ? t("alerts.poorQuality")
+          : t("alerts.worseThanIii");
       return `<span class="pill">${escapeHtml(label)}</span>`;
     })
     .join("");
+
+  const badgeHtml = isMulti
+    ? evaluationBadge(ev)
+    : classBadge(alert.class, alert.class_estimated);
 
   return `
     <a class="alert-row" href="#/sites/${encodeURIComponent(alert.site_id)}">
@@ -80,8 +137,7 @@ export function alertRowHtml(alert) {
           <div class="alert-site" title="${escapeHtml(alert.site_name)}">${escapeHtml(alert.site_name)}</div>
           <div class="alert-meta">
             <span class="mono">#${escapeHtml(alert.site_id)}</span>
-            <span>·</span>
-            <span class="mono">${escapeHtml(alert.deciding_indicator)}</span>
+            ${alert.deciding_indicator ? `<span>·</span><span class="mono">${escapeHtml(alert.deciding_indicator)}</span>` : ""}
             <span>·</span>
             <span class="mono">${escapeHtml(alert.date)}</span>
             ${reasonsHtml}
@@ -90,7 +146,7 @@ export function alertRowHtml(alert) {
       </div>
       <div class="alert-right">
         ${prevHtml}
-        ${classBadge(alert.class, alert.class_estimated)}
+        ${badgeHtml}
       </div>
     </a>
   `;

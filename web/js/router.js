@@ -3,6 +3,7 @@ import { mountSites } from "./views/sites.js";
 import { mountSiteDetail } from "./views/siteDetail.js";
 import { mountImputation } from "./views/imputation.js";
 import { mountSettings } from "./views/settings.js";
+import { mountAdmin } from "./views/admin.js";
 import { mountAbout } from "./views/about.js";
 
 export function parseRoute(hash) {
@@ -29,13 +30,16 @@ export function parseRoute(hash) {
   if (parts[0] === "settings") {
     return { name: "settings", nav: "settings", params: {} };
   }
+  if (parts[0] === "admin") {
+    return { name: "admin", nav: "admin", params: {} };
+  }
   if (parts[0] === "about") {
     return { name: "about", nav: null, params: {} };
   }
   return { name: "overview", nav: "overview", params: {} };
 }
 
-export function createRouter(viewContainer, { openAlertsDrawer }) {
+export function createRouter(viewContainer, { openAlertsDrawer, refreshContextChrome }) {
   let currentHandle = null;
   let currentAbort = null;
   let currentCtx = null;
@@ -72,6 +76,7 @@ export function createRouter(viewContainer, { openAlertsDrawer }) {
       signal: currentAbort.signal,
       disposed: false,
       openAlertsDrawer,
+      refreshContextChrome,
     };
     currentCtx = ctx;
 
@@ -85,6 +90,8 @@ export function createRouter(viewContainer, { openAlertsDrawer }) {
       currentHandle = await mountImputation(viewContainer, ctx);
     } else if (route.name === "settings") {
       currentHandle = await mountSettings(viewContainer, ctx);
+    } else if (route.name === "admin") {
+      currentHandle = await mountAdmin(viewContainer, ctx);
     } else if (route.name === "about") {
       currentHandle = await mountAbout(viewContainer, ctx);
     }

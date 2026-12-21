@@ -1,31 +1,37 @@
 import { getSites } from "../api.js";
 import { icon } from "../icons.js";
 import { t, formatClass } from "../i18n.js";
-import { getState, setBbox } from "../store.js";
+import { getActiveContext, getStandardSpec, getState, setBbox } from "../store.js";
 import {
   CLASS_ORDER,
-  classBadge,
   escapeHtml,
+  evaluationBadge,
   formatBbox,
   renderEmptyState,
   renderErrorState,
   renderSkeleton,
 } from "../ui.js";
 
-const CLASS_RANK = {
-  I: 1,
-  II: 2,
-  III: 3,
-  IV: 4,
-  V: 5,
-  worse_than_V: 6,
-  unknown: 99,
-};
+function activeLevelOptions() {
+  const ctx = getActiveContext();
+  const spec = getStandardSpec(ctx.standard);
+  const lang = getState().lang || "en";
+  if (spec && Array.isArray(spec.levels) && spec.levels.length) {
+    return [
+      ...spec.levels.map((lvl) => ({
+        code: lvl.code,
+        label: lang === "vi" ? lvl.label_vi : lvl.label_en,
+      })),
+      { code: "unknown", label: formatClass("unknown") },
+    ];
+  }
+  return CLASS_ORDER.map((c) => ({ code: c, label: formatClass(c) }));
+}
 
 export async function mountSites(container, ctx) {
   let allSites = [];
   let searchQuery = "";
-  let classFilter = "all";
+  let levelFilter = "all";
   let activeOnly = false;
   let sortKey = "site_id";
   let sortAsc = true;
@@ -46,14 +52,22 @@ export async function mountSites(container, ctx) {
     }
   }
 
+  function siteLevelCode(s) {
+    return s.latest_evaluation?.level_code || s.latest_class || "unknown";
+  }
+
+  function siteLevelRank(s) {
+    if (s.latest_evaluation && s.latest_evaluation.level_rank != null) {
+      return s.latest_evaluation.level_rank;
+    }
+    return 99;
+  }
+
   function getFilteredSorted() {
     const q = searchQuery.trim().toLowerCase();
     const filtered = allSites.filter((s) => {
       if (activeOnly && !s.is_active) return false;
-      if (classFilter !== "all") {
-        const cls = s.latest_class || "unknown";
-        if (cls !== classFilter) return false;
-      }
+      if (levelFilter !== "all" && siteLevelCode(s) !== levelFilter) return false;
       if (q) {
         const nameMatch = (s.name || "").toLowerCase().includes(q);
         const idMatch = String(s.site_id || "").toLowerCase().includes(q);
@@ -67,13 +81,16 @@ export async function mountSites(container, ctx) {
       if (sortKey === "site_id") {
         const na = Number(a.site_id);
         const nb = Number(b.site_id);
-        cmp = !Number.isNaN(na) && !Number.isNaN(nb) ? na - nb : String(a.site_id).localeCompare(String(b.site_id));
+        cmp =
+          !Number.isNaN(na) && !Number.isNaN(nb)
+            ? na - nb
+            : String(a.site_id).localeCompare(String(b.site_id));
       } else if (sortKey === "name") {
         cmp = String(a.name).localeCompare(String(b.name));
       } else if (sortKey === "is_active") {
         cmp = Number(b.is_active) - Number(a.is_active);
-      } else if (sortKey === "latest_class") {
-        cmp = (CLASS_RANK[a.latest_class || "unknown"] ?? 99) - (CLASS_RANK[b.latest_class || "unknown"] ?? 99);
+      } else if (sortKey === "latest_level") {
+        cmp = siteLevelRank(a) - siteLevelRank(b);
       } else if (sortKey === "last_date") {
         cmp = String(a.last_date || "").localeCompare(String(b.last_date || ""));
       } else if (sortKey === "n_weeks") {
@@ -97,38 +114,40 @@ export async function mountSites(container, ctx) {
 
   function siteRowHtml(s) {
     const statusLabel = s.is_active ? t("common.active") : t("common.inactive");
+    const deciding = s.latest_evaluation?.deciding_indicator || s.latest_deciding_indicator || "—";
     return `
-          <tr class="clickable" data-site-id="${escapeHtml(s.site_id)}">
-            <td>
-              <div style="font-weight:600">${escapeHtml(s.name)}</div>
-              <div class="mono" style="font-size:0.75rem;color:var(--text-muted)">#${escapeHtml(s.site_id)}</div>
-            </td>
-            <td>
-              <span class="active-dot ${s.is_active ? "" : "inactive"}" title="${escapeHtml(statusLabel)}" aria-hidden="true"></span>
-              <span class="sr-only">${escapeHtml(statusLabel)}</span>
-            </td>
-            <td>${classBadge(s.latest_class, s.latest_class_estimated)}</td>
-            <td class="mono">${escapeHtml(s.latest_deciding_indicator || "—")}</td>
-            <td class="mono">${escapeHtml(s.last_date || "—")}</td>
-            <td class="mono">${escapeHtml(s.n_weeks)}</td>
-            <td>
-              <a class="btn btn-sm" href="#/sites/${encodeURIComponent(s.site_id)}" aria-label="${escapeHtml(s.name)}">
-                ${icon("arrowRight", 14)}
-              </a>
-            </td>
-          </tr>
-        `;
+      <tr class="clickable" data-site-id="${escapeHtml(s.site_id)}">
+        <td>
+          <div style="font-weight:600">${escapeHtml(s.name)}</div>
+          <div class="mono" style="font-size:0.75rem;color:var(--text-muted)">#${escapeHtml(s.site_id)}</div>
+        </td>
+        <td>
+          <span class="active-dot ${s.is_active ? "" : "inactive"}" title="${escapeHtml(statusLabel)}" aria-hidden="true"></span>
+          <span class="sr-only">${escapeHtml(statusLabel)}</span>
+        </td>
+        <td>${evaluationBadge(s.latest_evaluation, { fallbackClass: s.latest_class, fallbackEst: s.latest_class_estimated })}</td>
+        <td class="mono">${escapeHtml(deciding)}</td>
+        <td class="mono">${escapeHtml(s.last_date || "—")}</td>
+        <td class="mono">${escapeHtml(s.n_weeks)}</td>
+        <td>
+          <a class="btn btn-sm" href="#/sites/${encodeURIComponent(s.site_id)}" aria-label="${escapeHtml(s.name)}">
+            ${icon("arrowRight", 14)}
+          </a>
+        </td>
+      </tr>
+    `;
   }
 
   function render() {
     const { bbox } = getState();
     const rows = getFilteredSorted();
+    const levels = activeLevelOptions();
 
-    const classChips = [
-      `<button type="button" class="chip ${classFilter === "all" ? "active" : ""}" data-cls="all" aria-pressed="${classFilter === "all" ? "true" : "false"}">${escapeHtml(t("common.all"))}</button>`,
-      ...CLASS_ORDER.map((c) => {
-        const isActive = classFilter === c;
-        return `<button type="button" class="chip ${isActive ? "active" : ""}" data-cls="${escapeHtml(c)}" aria-pressed="${isActive ? "true" : "false"}">${escapeHtml(formatClass(c))}</button>`;
+    const levelChips = [
+      `<button type="button" class="chip ${levelFilter === "all" ? "active" : ""}" data-cls="all" aria-pressed="${levelFilter === "all" ? "true" : "false"}">${escapeHtml(t("common.all"))}</button>`,
+      ...levels.map((lvl) => {
+        const isActive = levelFilter === lvl.code;
+        return `<button type="button" class="chip ${isActive ? "active" : ""}" data-cls="${escapeHtml(lvl.code)}" aria-pressed="${isActive ? "true" : "false"}">${escapeHtml(lvl.label)}</button>`;
       }),
     ].join("");
 
@@ -168,7 +187,7 @@ export async function mountSites(container, ctx) {
           </div>
 
           <div class="chip-group" id="sites-class-chips">
-            ${classChips}
+            ${levelChips}
           </div>
         </section>
 
@@ -179,7 +198,7 @@ export async function mountSites(container, ctx) {
                 <tr>
                   <th scope="col" aria-sort="${ariaSortAttr("name")}"><button type="button" class="sort-btn" data-sort="name">${escapeHtml(t("sites.colSite"))} ${sortIcon("name")}</button></th>
                   <th scope="col" aria-sort="${ariaSortAttr("is_active")}"><button type="button" class="sort-btn" data-sort="is_active">${escapeHtml(t("sites.colStatus"))} ${sortIcon("is_active")}</button></th>
-                  <th scope="col" aria-sort="${ariaSortAttr("latest_class")}"><button type="button" class="sort-btn" data-sort="latest_class">${escapeHtml(t("sites.colClass"))} ${sortIcon("latest_class")}</button></th>
+                  <th scope="col" aria-sort="${ariaSortAttr("latest_level")}"><button type="button" class="sort-btn" data-sort="latest_level">${escapeHtml(t("sites.colClass"))} ${sortIcon("latest_level")}</button></th>
                   <th scope="col">${escapeHtml(t("sites.colDeciding"))}</th>
                   <th scope="col" aria-sort="${ariaSortAttr("last_date")}"><button type="button" class="sort-btn" data-sort="last_date">${escapeHtml(t("sites.colLastDate"))} ${sortIcon("last_date")}</button></th>
                   <th scope="col" aria-sort="${ariaSortAttr("n_weeks")}"><button type="button" class="sort-btn" data-sort="n_weeks">${escapeHtml(t("sites.colWeeks"))} ${sortIcon("n_weeks")}</button></th>
@@ -214,7 +233,7 @@ export async function mountSites(container, ctx) {
     document.getElementById("sites-class-chips")?.addEventListener("click", (e) => {
       const btn = e.target.closest("[data-cls]");
       if (!btn) return;
-      classFilter = btn.getAttribute("data-cls");
+      levelFilter = btn.getAttribute("data-cls");
       render();
     });
 
@@ -260,6 +279,10 @@ export async function mountSites(container, ctx) {
 
   return {
     onThemeOrLang: render,
+    onContextChange() {
+      levelFilter = "all";
+      load();
+    },
     dispose() {},
   };
 }

@@ -1,14 +1,15 @@
 import { getOverview, getSites, getAlerts } from "../api.js";
 import { icon } from "../icons.js";
 import { t, formatClass } from "../i18n.js";
-import { getState, setBbox, setRuntime } from "../store.js";
+import { getActiveContext, getStandardSpec, getState, setBbox, setRuntime } from "../store.js";
 import {
   CLASS_ORDER,
   alertRowHtml,
-  classBadge,
   classColor,
   echartsThemeColors,
   escapeHtml,
+  evaluationBadge,
+  evaluationColor,
   formatBbox,
   renderEmptyState,
   renderErrorState,
@@ -16,8 +17,28 @@ import {
   showToast,
 } from "../ui.js";
 
-const CHINA_CENTER = [35.5, 105.0];
-const CHINA_ZOOM = 4;
+const DEFAULT_CENTER = [10.98, 106.68];
+const DEFAULT_ZOOM = 10;
+
+function getActiveLevels(standardId) {
+  const spec = getStandardSpec(standardId);
+  const lang = getState().lang || "en";
+  if (spec && Array.isArray(spec.levels) && spec.levels.length) {
+    return [
+      ...spec.levels.map((lvl) => ({
+        code: lvl.code,
+        label: lang === "vi" ? lvl.label_vi : lvl.label_en,
+        color: standardId === "gb3838" ? classColor(lvl.code) : lvl.color_hex,
+      })),
+      { code: "unknown", label: formatClass("unknown"), color: classColor("unknown") },
+    ];
+  }
+  return CLASS_ORDER.map((c) => ({
+    code: c,
+    label: formatClass(c),
+    color: classColor(c),
+  }));
+}
 
 export async function mountOverview(container, ctx) {
   let map = null;
@@ -58,18 +79,28 @@ export async function mountOverview(container, ctx) {
 
   function renderShell(overview, alertsRes) {
     const { bbox } = getState();
+    const activeCtx = getActiveContext();
+    const stdId = overview.standard || activeCtx.standard || "gb3838";
+    const stdSpec = getStandardSpec(stdId);
+    const levels = getActiveLevels(stdId);
+
+    const pctRaw =
+      stdId === "gb3838" ? overview.pct_class_iii_or_better : overview.pct_acceptable;
     const pct =
-      overview.pct_class_iii_or_better === null || overview.pct_class_iii_or_better === undefined
-        ? "—"
-        : `${Number(overview.pct_class_iii_or_better).toFixed(1)}%`;
+      pctRaw === null || pctRaw === undefined ? "—" : `${Number(pctRaw).toFixed(1)}%`;
+    const pctLabel = stdId === "gb3838" ? t("kpi.classIii") : t("kpi.acceptable");
+    const pctTip = stdId === "gb3838" ? t("kpi.classIiiTip") : t("kpi.acceptableTip");
+
     const alertTotal = alertsRes?.meta?.total ?? 0;
     const alertCrit = alertsRes?.meta?.critical ?? 0;
     const topAlerts = (alertsRes?.data || []).slice(0, 6);
 
-    const legendHtml = CLASS_ORDER.map((cls) => {
-      const label = formatClass(cls);
-      return `<span class="legend-item"><span class="legend-dot" style="background:${classColor(cls)}"></span>${escapeHtml(label)}</span>`;
-    }).join("");
+    const legendHtml = levels
+      .map(
+        (lvl) =>
+          `<span class="legend-item"><span class="legend-dot" style="background:${escapeHtml(lvl.color)}"></span>${escapeHtml(lvl.label)}</span>`
+      )
+      .join("");
 
     container.innerHTML = `
       <div class="stack-lg">
@@ -80,6 +111,7 @@ export async function mountOverview(container, ctx) {
               <div class="kpi-value">${escapeHtml(overview.total_sites)}</div>
               <div class="kpi-label">
                 <span>${escapeHtml(t("kpi.totalSites"))}</span>
+                <span class="kpi-sub mono">${escapeHtml(overview.dataset_id || activeCtx.datasetId)}</span>
               </div>
             </div>
           </div>
@@ -95,12 +127,13 @@ export async function mountOverview(container, ctx) {
             </div>
           </div>
 
-          <div class="kpi-card glass" title="${escapeHtml(t("kpi.classIiiTip"))}">
+          <div class="kpi-card glass" title="${escapeHtml(pctTip)}">
             <div class="kpi-icon-wrap">${icon("shieldCheck", 22)}</div>
             <div class="kpi-body">
               <div class="kpi-value">${escapeHtml(pct)}</div>
               <div class="kpi-label">
-                <span>${escapeHtml(t("kpi.classIii"))}</span>
+                <span>${escapeHtml(pctLabel)}</span>
+                <span class="kpi-sub mono">${escapeHtml(stdSpec?.short_name || stdId)}</span>
               </div>
             </div>
           </div>
@@ -170,7 +203,7 @@ export async function mountOverview(container, ctx) {
                 <h2 class="card-title">
                   <span class="card-title-icon">${icon("barChart", 18)}</span>
                   <span>${escapeHtml(t("overview.classDist"))}</span>
-                  <span class="info-hint" title="${escapeHtml(t("overview.classDistTip"))}">${icon("info", 14)}</span>
+                  <span class="pill mono">${escapeHtml(stdSpec?.short_name || stdId)}</span>
                 </h2>
                 <span class="pill mono">${escapeHtml(overview.as_of || "")}</span>
               </div>
@@ -247,15 +280,52 @@ export async function mountOverview(container, ctx) {
     if (!mapEl || typeof window.L === "undefined") return;
 
     map = window.L.map(mapEl, {
-      center: CHINA_CENTER,
-      zoom: CHINA_ZOOM,
+      center: DEFAULT_CENTER,
+      zoom: DEFAULT_ZOOM,
       zoomControl: true,
     });
 
-    window.L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap contributors",
-      maxZoom: 18,
-    }).addTo(map);
+    // Esri World Topo Map: crisp river network & Vietnamese place names without disputed OSM labels.
+    window.L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+      {
+        attribution: "Tiles &copy; Esri",
+        maxZoom: 18,
+      }
+    ).addTo(map);
+
+    // Standardized Vietnam East Sea & archipelago labels (Hoang Sa & Truong Sa).
+    const isVi = (getState().lang || "en") === "vi";
+    const seaLabels = [
+      {
+        coords: [16.5, 112.0],
+        text: isVi ? "Quần đảo Hoàng Sa<br><span>(Việt Nam)</span>" : "Hoang Sa Islands<br><span>(Vietnam)</span>",
+        cls: "map-geo-label map-geo-island",
+      },
+      {
+        coords: [10.0, 114.2],
+        text: isVi ? "Quần đảo Trường Sa<br><span>(Việt Nam)</span>" : "Truong Sa Islands<br><span>(Vietnam)</span>",
+        cls: "map-geo-label map-geo-island",
+      },
+      {
+        coords: [13.4, 113.4],
+        text: isVi ? "Biển Đông" : "East Sea",
+        cls: "map-geo-label map-geo-sea",
+      },
+    ];
+    const geoLabelsLayer = window.L.layerGroup().addTo(map);
+    for (const item of seaLabels) {
+      window.L.marker(item.coords, {
+        interactive: false,
+        keyboard: false,
+        icon: window.L.divIcon({
+          className: item.cls,
+          html: item.text,
+          iconSize: [160, 32],
+          iconAnchor: [80, 16],
+        }),
+      }).addTo(geoLabelsLayer);
+    }
 
     markersLayer = window.L.layerGroup().addTo(map);
     bboxLayer = window.L.layerGroup().addTo(map);
@@ -263,26 +333,28 @@ export async function mountOverview(container, ctx) {
     const bounds = [];
     for (const site of sites) {
       if (site.latitude == null || site.longitude == null) continue;
-      const color = classColor(site.latest_class);
+      const ev = site.latest_evaluation;
+      const color = evaluationColor(ev, site.latest_class);
       const isActive = Boolean(site.is_active);
       const marker = window.L.circleMarker([site.latitude, site.longitude], {
         radius: isActive ? 7 : 6,
         color,
-        weight: isActive ? 1.75 : 1.75,
+        weight: 1.75,
         dashArray: isActive ? null : "3 3",
         fillColor: color,
         fillOpacity: isActive ? 0.86 : 0.32,
       });
 
+      const deciding = ev?.deciding_indicator || site.latest_deciding_indicator || "—";
       const popupHtml = `
         <div class="map-popup">
           <div class="map-popup-title">${escapeHtml(site.name)}</div>
           <div class="map-popup-meta">
             <span class="mono">#${escapeHtml(site.site_id)}</span>
-            ${classBadge(site.latest_class, site.latest_class_estimated)}
+            ${evaluationBadge(ev, { fallbackClass: site.latest_class, fallbackEst: site.latest_class_estimated })}
           </div>
           <div class="map-popup-meta">
-            <span>${escapeHtml(t("overview.deciding"))}: <strong class="mono">${escapeHtml(site.latest_deciding_indicator || "—")}</strong></span>
+            <span>${escapeHtml(t("overview.deciding"))}: <strong class="mono">${escapeHtml(deciding)}</strong></span>
             <span>·</span>
             <span class="mono">${escapeHtml(site.last_date)}</span>
           </div>
@@ -311,10 +383,9 @@ export async function mountOverview(container, ctx) {
       }).addTo(bboxLayer);
       map.fitBounds(rectBounds, { padding: [24, 24] });
     } else if (bounds.length > 0) {
-      map.fitBounds(bounds, { padding: [24, 24], maxZoom: 6 });
+      map.fitBounds(bounds, { padding: [28, 28], maxZoom: 12 });
     }
 
-    // Drag-to-select bounding box
     map.on("mousedown", (e) => {
       if (!selecting) return;
       dragStart = e.latlng;
@@ -352,7 +423,6 @@ export async function mountOverview(container, ctx) {
       const maxLon = Number(b.getEast().toFixed(4));
       const maxLat = Number(b.getNorth().toFixed(4));
 
-      // Ignore tiny accidental clicks
       if (Math.abs(maxLon - minLon) < 0.05 || Math.abs(maxLat - minLat) < 0.05) {
         if (draftRect) {
           draftRect.remove();
@@ -375,12 +445,16 @@ export async function mountOverview(container, ctx) {
     distChart = window.echarts.init(el);
 
     const theme = echartsThemeColors();
-    const counts = overview.class_counts || {};
-    const ordered = [...CLASS_ORDER].reverse();
+    const stdId = overview.standard || getActiveContext().standard || "gb3838";
+    const counts =
+      overview.level_counts && Object.keys(overview.level_counts).length
+        ? overview.level_counts
+        : overview.class_counts || {};
+    const ordered = [...getActiveLevels(stdId)].reverse();
 
     distChart.setOption({
       animationDuration: 300,
-      grid: { left: 46, right: 32, top: 8, bottom: 18 },
+      grid: { left: 92, right: 32, top: 8, bottom: 18 },
       tooltip: {
         trigger: "axis",
         axisPointer: { type: "shadow" },
@@ -395,18 +469,18 @@ export async function mountOverview(container, ctx) {
       },
       yAxis: {
         type: "category",
-        data: ordered.map((c) => formatClass(c)),
+        data: ordered.map((lvl) => lvl.label),
         axisLine: { lineStyle: { color: theme.split } },
-        axisLabel: { color: theme.text, fontWeight: 600, fontSize: 12 },
+        axisLabel: { color: theme.text, fontWeight: 600, fontSize: 11 },
       },
       series: [
         {
           type: "bar",
           barMaxWidth: 18,
-          data: ordered.map((cls) => ({
-            value: counts[cls] ?? 0,
+          data: ordered.map((lvl) => ({
+            value: counts[lvl.code] ?? 0,
             itemStyle: {
-              color: classColor(cls),
+              color: lvl.color,
               borderRadius: [0, 6, 6, 0],
             },
           })),
@@ -431,6 +505,10 @@ export async function mountOverview(container, ctx) {
     }
   }
 
+  function onContextChange() {
+    loadAndRender();
+  }
+
   function onResize() {
     distChart?.resize();
     map?.invalidateSize();
@@ -441,6 +519,7 @@ export async function mountOverview(container, ctx) {
   return {
     onResize,
     onThemeOrLang,
+    onContextChange,
     dispose() {
       if (distChart) {
         distChart.dispose();

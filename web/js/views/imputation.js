@@ -10,22 +10,26 @@ import {
   renderSkeleton,
 } from "../ui.js";
 
-const INDICATORS = ["CODMn", "NH4N", "DO", "pH"];
+const DEFAULT_INDICATORS = ["CODMn", "NH4N", "DO", "pH"];
 const METHODS = ["locf", "linear", "seasonal"];
 
 export async function mountImputation(container, ctx) {
   let summary = null;
   let selectedIndicator = getState().defaultIndicator || "CODMn";
-  let metric = "mae"; // 'mae' | 'rmse' | 'nmae'
+  let metric = "mae";
   let chart = null;
 
   container.innerHTML = renderSkeleton(3);
 
   async function load() {
     try {
-      const data = await getImputation();
+      const data = await getImputation({ signal: ctx.signal });
       if (ctx.disposed) return;
       summary = data;
+      const inds = Object.keys(summary.methods || {});
+      if (inds.length && !inds.includes(selectedIndicator)) {
+        selectedIndicator = inds[0];
+      }
       render();
     } catch (err) {
       if (err.name === "AbortError" || ctx.disposed) return;
@@ -43,13 +47,19 @@ export async function mountImputation(container, ctx) {
 
     const methodsMap = summary.methods || {};
     const countsMap = summary.imputed_by_indicator || {};
+    const indicators = Object.keys(methodsMap).length ? Object.keys(methodsMap) : DEFAULT_INDICATORS;
+    if (!indicators.includes(selectedIndicator)) {
+      selectedIndicator = indicators[0];
+    }
     const chosenMethod = methodsMap[selectedIndicator] || "linear";
 
-    const methodChips = INDICATORS.map((code) => {
-      const m = methodsMap[code] || "—";
-      const cnt = countsMap[code] ?? 0;
-      return `<span class="pill mono" title="${escapeHtml(code)}: ${escapeHtml(cnt)}">${escapeHtml(code)}: <strong>${escapeHtml(m)}</strong> (${Number(cnt).toLocaleString()})</span>`;
-    }).join("");
+    const methodChips = indicators
+      .map((code) => {
+        const m = methodsMap[code] || "—";
+        const cnt = countsMap[code] ?? 0;
+        return `<span class="pill mono" title="${escapeHtml(code)}: ${escapeHtml(cnt)}">${escapeHtml(code)}: <strong>${escapeHtml(m)}</strong> (${Number(cnt).toLocaleString()})</span>`;
+      })
+      .join("");
 
     const evalRows = (summary.evaluation || []).filter(
       (r) => r.indicator === selectedIndicator && r.gap_weeks <= (summary.max_gap_weeks || 4)
@@ -96,10 +106,12 @@ export async function mountImputation(container, ctx) {
 
         <section class="card glass toolbar">
           <div class="chip-group" id="imp-ind-chips">
-            ${INDICATORS.map(
-              (c) =>
-                `<button type="button" class="chip mono ${selectedIndicator === c ? "active" : ""}" data-ind="${escapeHtml(c)}" aria-pressed="${selectedIndicator === c ? "true" : "false"}">${escapeHtml(c)}</button>`
-            ).join("")}
+            ${indicators
+              .map(
+                (c) =>
+                  `<button type="button" class="chip mono ${selectedIndicator === c ? "active" : ""}" data-ind="${escapeHtml(c)}" aria-pressed="${selectedIndicator === c ? "true" : "false"}">${escapeHtml(c)}</button>`
+              )
+              .join("")}
           </div>
 
           <div class="chip-group">
@@ -219,10 +231,7 @@ export async function mountImputation(container, ctx) {
         borderColor: theme.tooltipBorder,
         textStyle: { color: theme.text },
       },
-      legend: {
-        top: 0,
-        textStyle: { color: theme.text },
-      },
+      legend: { top: 0, textStyle: { color: theme.text } },
       grid: { left: 48, right: 24, top: 38, bottom: 30 },
       xAxis: {
         type: "category",
@@ -239,10 +248,7 @@ export async function mountImputation(container, ctx) {
         name: m,
         type: "bar",
         barMaxWidth: 26,
-        itemStyle: {
-          color: methodPalette[m] || theme.river,
-          borderRadius: [6, 6, 0, 0],
-        },
+        itemStyle: { color: methodPalette[m] || theme.river, borderRadius: [6, 6, 0, 0] },
         data: gapSet.map((g) => {
           const match = evalRows.find((r) => r.gap_weeks === g && r.method === m);
           return match ? Number(match[metric].toFixed(4)) : null;
@@ -258,6 +264,7 @@ export async function mountImputation(container, ctx) {
       chart?.resize();
     },
     onThemeOrLang: render,
+    onContextChange: load,
     dispose() {
       if (chart) {
         chart.dispose();

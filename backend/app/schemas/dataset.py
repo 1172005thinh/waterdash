@@ -4,6 +4,8 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, Field
 
+from backend.app.domain.standards.base import StandardId
+
 
 class QualityCounts(BaseModel):
     ok: int
@@ -12,6 +14,10 @@ class QualityCounts(BaseModel):
 
 
 class DatasetOut(BaseModel):
+    dataset_id: str = "cnemc-weekly"
+    default_standard: StandardId = "gb3838"
+    indicators: list[str] = Field(default_factory=list)
+    parquet_available: bool = False
     title: str
     doi: str
     url: str

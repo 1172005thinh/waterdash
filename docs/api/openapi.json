@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "waterdash API",
-    "description": "Water-quality monitoring dashboard API (weekly CNEMC data, 2007-2018).",
-    "version": "0.1.0"
+    "description": "Water-quality monitoring, generic CSV cleaning, multi-standard evaluation (VN_WQI 1460/QD-TCMT, AWQI, GB 3838-2002), and forecasting API backed by PostgreSQL and Apache Parquet.",
+    "version": "0.2.0"
   },
   "paths": {
     "/api/v1/health": {
@@ -46,6 +46,27 @@
         "summary": "Get Dataset",
         "description": "Dataset provenance, citation and coverage (data_end is the dashboard's current week).",
         "operationId": "get_dataset_api_v1_dataset_get",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -53,6 +74,112 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DatasetOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/datasets": {
+      "get": {
+        "tags": [
+          "datasets"
+        ],
+        "summary": "List Datasets",
+        "description": "List all loaded datasets (base ETL + Admin uploads) and the active default dataset.",
+        "operationId": "list_datasets_api_v1_datasets_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetCatalogOut"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/standards": {
+      "get": {
+        "tags": [
+          "standards"
+        ],
+        "summary": "Get Standards",
+        "description": "List supported water-quality evaluation standards (VN_WQI, AWQI, GB 3838-2002).",
+        "operationId": "get_standards_api_v1_standards_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StandardList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/config": {
+      "get": {
+        "tags": [
+          "standards"
+        ],
+        "summary": "Get Config",
+        "description": "Active default dataset, evaluation standard, VN_WQI parameters, and storage engine.",
+        "operationId": "get_config_api_v1_config_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppConfigOut"
                 }
               }
             }
@@ -195,6 +322,80 @@
               "default": 200,
               "title": "Per Page"
             }
+          },
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "standard",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "vn_wqi",
+                    "awqi",
+                    "gb3838"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Standard"
+            }
+          },
+          {
+            "name": "default_temp_c",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 45.0,
+                  "minimum": 0.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Default Temp C"
+            }
+          },
+          {
+            "name": "allow_partial",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Allow Partial"
+            }
           }
         ],
         "responses": {
@@ -204,6 +405,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SiteList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -237,7 +448,7 @@
           "sites"
         ],
         "summary": "Get Site",
-        "description": "One site with its latest weekly values.",
+        "description": "One site with its latest values, active-standard evaluation, and optional forecast.",
         "operationId": "get_site_api_v1_sites__site_id__get",
         "parameters": [
           {
@@ -250,6 +461,80 @@
               "maxLength": 64,
               "pattern": "^[\\w.\\-]+$",
               "title": "Site Id"
+            }
+          },
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "standard",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "vn_wqi",
+                    "awqi",
+                    "gb3838"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Standard"
+            }
+          },
+          {
+            "name": "default_temp_c",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 45.0,
+                  "minimum": 0.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Default Temp C"
+            }
+          },
+          {
+            "name": "allow_partial",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Allow Partial"
             }
           }
         ],
@@ -303,7 +588,7 @@
           "measurements"
         ],
         "summary": "Get Measurements",
-        "description": "One row per week (ascending), including weeks with no real data.\n\nShort gaps are gap-filled (`is_imputed: true`, week `status: imputed` when no real\nvalue exists); set `include_imputed=false` to get real data only. The range is\nclamped to the site's reporting span. Repeat `indicator` to select several, e.g.\n`?indicator=CODMn&indicator=DO`; default is all four.",
+        "description": "Measurement series (ascending) with real, gap-filled, and active-standard evaluations.",
         "operationId": "get_measurements_api_v1_sites__site_id__measurements_get",
         "parameters": [
           {
@@ -327,12 +612,6 @@
                 {
                   "type": "array",
                   "items": {
-                    "enum": [
-                      "CODMn",
-                      "NH4N",
-                      "DO",
-                      "pH"
-                    ],
                     "type": "string"
                   }
                 },
@@ -385,6 +664,80 @@
               "type": "boolean",
               "default": true,
               "title": "Include Imputed"
+            }
+          },
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "standard",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "vn_wqi",
+                    "awqi",
+                    "gb3838"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Standard"
+            }
+          },
+          {
+            "name": "default_temp_c",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 45.0,
+                  "minimum": 0.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Default Temp C"
+            }
+          },
+          {
+            "name": "allow_partial",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Allow Partial"
             }
           }
         ],
@@ -438,7 +791,7 @@
           "measurements"
         ],
         "summary": "Export Measurements Csv",
-        "description": "Export one site's weekly measurement series as CSV with dataset citation headers.",
+        "description": "Export one site's measurement series as CSV with dataset citation headers.",
         "operationId": "export_measurements_csv_api_v1_sites__site_id__measurements_csv_get",
         "parameters": [
           {
@@ -462,12 +815,6 @@
                 {
                   "type": "array",
                   "items": {
-                    "enum": [
-                      "CODMn",
-                      "NH4N",
-                      "DO",
-                      "pH"
-                    ],
                     "type": "string"
                   }
                 },
@@ -521,6 +868,276 @@
               "default": true,
               "title": "Include Imputed"
             }
+          },
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "standard",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "vn_wqi",
+                    "awqi",
+                    "gb3838"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Standard"
+            }
+          },
+          {
+            "name": "default_temp_c",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 45.0,
+                  "minimum": 0.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Default Temp C"
+            }
+          },
+          {
+            "name": "allow_partial",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Allow Partial"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sites/{site_id}/measurements.parquet": {
+      "get": {
+        "tags": [
+          "measurements"
+        ],
+        "summary": "Export Measurements Parquet",
+        "description": "Export one site's measurement series as Snappy-compressed Apache Parquet.",
+        "operationId": "export_measurements_parquet_api_v1_sites__site_id__measurements_parquet_get",
+        "parameters": [
+          {
+            "name": "site_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[\\w.\\-]+$",
+              "title": "Site Id"
+            }
+          },
+          {
+            "name": "indicator",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Indicator"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "name": "include_imputed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true,
+              "title": "Include Imputed"
+            }
+          },
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "standard",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "vn_wqi",
+                    "awqi",
+                    "gb3838"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Standard"
+            }
+          },
+          {
+            "name": "default_temp_c",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 45.0,
+                  "minimum": 0.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Default Temp C"
+            }
+          },
+          {
+            "name": "allow_partial",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Allow Partial"
+            }
           }
         ],
         "responses": {
@@ -568,6 +1185,27 @@
         "summary": "Get Imputation",
         "description": "How gaps are filled, how many values were filled, and the masked evaluation results.",
         "operationId": "get_imputation_api_v1_imputation_get",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -575,6 +1213,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ImputationSummary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -588,6 +1236,16 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
         }
       }
@@ -598,7 +1256,7 @@
           "overview"
         ],
         "summary": "Get Overview",
-        "description": "Overview class counts and compliance summary, optionally inside a bounding box.",
+        "description": "Overview quality counts and compliance summary, optionally inside a bounding box.",
         "operationId": "get_overview_api_v1_overview_get",
         "parameters": [
           {
@@ -672,6 +1330,80 @@
               ],
               "title": "Max Lat"
             }
+          },
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "standard",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "vn_wqi",
+                    "awqi",
+                    "gb3838"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Standard"
+            }
+          },
+          {
+            "name": "default_temp_c",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 45.0,
+                  "minimum": 0.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Default Temp C"
+            }
+          },
+          {
+            "name": "allow_partial",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Allow Partial"
+            }
           }
         ],
         "responses": {
@@ -681,6 +1413,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OverviewOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -714,7 +1456,7 @@
           "alerts"
         ],
         "summary": "List Alerts",
-        "description": "Sites whose latest class is worse than III or deteriorated vs the previous reported week.",
+        "description": "Sites with poor water quality or deterioration vs previous reported date.",
         "operationId": "list_alerts_api_v1_alerts_get",
         "parameters": [
           {
@@ -800,6 +1542,80 @@
               "default": 200,
               "title": "Limit"
             }
+          },
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "standard",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "vn_wqi",
+                    "awqi",
+                    "gb3838"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Standard"
+            }
+          },
+          {
+            "name": "default_temp_c",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "maximum": 45.0,
+                  "minimum": 0.0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Default Temp C"
+            }
+          },
+          {
+            "name": "allow_partial",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Allow Partial"
+            }
           }
         ],
         "responses": {
@@ -809,6 +1625,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AlertList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -951,6 +1777,25 @@
               ],
               "title": "Max Lat"
             }
+          },
+          {
+            "name": "dataset_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Dataset Id"
+            }
           }
         ],
         "responses": {
@@ -960,6 +1805,921 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ForecastList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/ping": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Admin Ping",
+        "description": "Verify Admin token without modifying state.",
+        "operationId": "admin_ping_api_v1_admin_ping_get",
+        "parameters": [
+          {
+            "name": "X-Admin-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Admin Ping Api V1 Admin Ping Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cleaning/inspect": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Inspect Csv",
+        "description": "Inspect an arbitrary uploaded CSV and suggest schema mapping and cleaning rules.",
+        "operationId": "inspect_csv_api_v1_admin_cleaning_inspect_post",
+        "parameters": [
+          {
+            "name": "X-Admin-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_inspect_csv_api_v1_admin_cleaning_inspect_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InspectOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cleaning/preview": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Preview Cleaning",
+        "description": "Dry-run user-defined cleaning rules against an uploaded CSV without storing it.",
+        "operationId": "preview_cleaning_api_v1_admin_cleaning_preview_post",
+        "parameters": [
+          {
+            "name": "X-Admin-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_preview_cleaning_api_v1_admin_cleaning_preview_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CleaningReportOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/cleaning/export": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Export Cleaned",
+        "description": "Clean an arbitrary CSV with custom rules and download as safe CSV or Snappy Parquet.",
+        "operationId": "export_cleaned_api_v1_admin_cleaning_export_post",
+        "parameters": [
+          {
+            "name": "X-Admin-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_export_cleaned_api_v1_admin_cleaning_export_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/datasets/ingest": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Ingest Dataset",
+        "description": "Clean and ingest a custom CSV dataset into PostgreSQL and Hive-partitioned Parquet.",
+        "operationId": "ingest_dataset_api_v1_admin_datasets_ingest_post",
+        "parameters": [
+          {
+            "name": "X-Admin-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_ingest_dataset_api_v1_admin_datasets_ingest_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestResponseOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/datasets/{dataset_id}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Delete Dataset",
+        "description": "Delete a custom dataset from the database and its Parquet partitions.",
+        "operationId": "delete_dataset_api_v1_admin_datasets__dataset_id__delete",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+              "title": "Dataset Id"
+            }
+          },
+          {
+            "name": "X-Admin-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/rule-sets": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Rule Sets",
+        "description": "List reusable Admin cleaning rule presets.",
+        "operationId": "list_rule_sets_api_v1_admin_rule_sets_get",
+        "parameters": [
+          {
+            "name": "X-Admin-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Save Rule Set",
+        "description": "Create or update a reusable cleaning rule preset.",
+        "operationId": "save_rule_set_api_v1_admin_rule_sets_post",
+        "parameters": [
+          {
+            "name": "X-Admin-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RuleSetIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuleSetOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/rule-sets/{rule_set_id}": {
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Delete Rule Set",
+        "description": "Remove a saved cleaning rule preset.",
+        "operationId": "delete_rule_set_api_v1_admin_rule_sets__rule_set_id__delete",
+        "parameters": [
+          {
+            "name": "rule_set_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+              "title": "Rule Set Id"
+            }
+          },
+          {
+            "name": "X-Admin-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Database not loaded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/config": {
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Config",
+        "description": "Persist system-wide default dataset, evaluation standard, and VN_WQI settings.",
+        "operationId": "update_config_api_v1_admin_config_put",
+        "parameters": [
+          {
+            "name": "X-Admin-Token",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Admin-Token"
+            }
+          },
+          {
+            "name": "Authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppConfigUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppConfigOut"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Resource not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1062,24 +2822,39 @@
             "title": "Date"
           },
           "class": {
-            "type": "string",
-            "enum": [
-              "I",
-              "II",
-              "III",
-              "IV",
-              "V",
-              "worse_than_V"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "I",
+                  "II",
+                  "III",
+                  "IV",
+                  "V",
+                  "worse_than_V"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Class"
           },
           "deciding_indicator": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Deciding Indicator"
           },
           "class_estimated": {
             "type": "boolean",
-            "title": "Class Estimated"
+            "title": "Class Estimated",
+            "default": false
           },
           "previous_date": {
             "anyOf": [
@@ -1112,12 +2887,46 @@
             ],
             "title": "Previous Class"
           },
+          "evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous_level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Level"
+          },
+          "previous_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Score"
+          },
           "reasons": {
             "items": {
               "type": "string",
               "enum": [
                 "worse_than_iii",
-                "class_drop"
+                "class_drop",
+                "poor_quality",
+                "quality_drop"
               ]
             },
             "type": "array",
@@ -1141,19 +2950,741 @@
           "site_id",
           "site_name",
           "date",
-          "class",
-          "deciding_indicator",
-          "class_estimated",
-          "previous_date",
-          "previous_class",
           "reasons",
           "severity",
           "is_active"
         ],
         "title": "AlertOut"
       },
+      "AppConfigOut": {
+        "properties": {
+          "active_dataset_id": {
+            "type": "string",
+            "title": "Active Dataset Id"
+          },
+          "active_standard": {
+            "type": "string",
+            "enum": [
+              "vn_wqi",
+              "awqi",
+              "gb3838"
+            ],
+            "title": "Active Standard"
+          },
+          "vn_wqi_default_temp_c": {
+            "type": "number",
+            "maximum": 45.0,
+            "minimum": 0.0,
+            "title": "Vn Wqi Default Temp C"
+          },
+          "vn_wqi_allow_partial": {
+            "type": "boolean",
+            "title": "Vn Wqi Allow Partial",
+            "default": true
+          },
+          "database_backend": {
+            "type": "string",
+            "title": "Database Backend",
+            "description": "Active SQLAlchemy dialect (e.g. postgresql)."
+          },
+          "parquet_enabled": {
+            "type": "boolean",
+            "title": "Parquet Enabled",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "active_dataset_id",
+          "active_standard",
+          "vn_wqi_default_temp_c",
+          "database_backend"
+        ],
+        "title": "AppConfigOut"
+      },
+      "AppConfigUpdate": {
+        "properties": {
+          "active_dataset_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Dataset Id"
+          },
+          "active_standard": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "vn_wqi",
+                  "awqi",
+                  "gb3838"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Standard"
+          },
+          "vn_wqi_default_temp_c": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 45.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vn Wqi Default Temp C"
+          },
+          "vn_wqi_allow_partial": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vn Wqi Allow Partial"
+          }
+        },
+        "type": "object",
+        "title": "AppConfigUpdate"
+      },
+      "Body_export_cleaned_api_v1_admin_cleaning_export_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "config_json": {
+            "type": "string",
+            "title": "Config Json"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "csv",
+              "parquet"
+            ],
+            "title": "Format",
+            "default": "csv"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "config_json"
+        ],
+        "title": "Body_export_cleaned_api_v1_admin_cleaning_export_post"
+      },
+      "Body_ingest_dataset_api_v1_admin_datasets_ingest_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "config_json": {
+            "type": "string",
+            "title": "Config Json"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Description",
+            "default": ""
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 160,
+            "title": "Source",
+            "default": ""
+          },
+          "citation": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Citation",
+            "default": ""
+          },
+          "default_standard": {
+            "type": "string",
+            "enum": [
+              "vn_wqi",
+              "awqi",
+              "gb3838"
+            ],
+            "title": "Default Standard",
+            "default": "vn_wqi"
+          },
+          "run_impute": {
+            "type": "boolean",
+            "title": "Run Impute",
+            "default": true
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "dataset_id",
+          "name",
+          "config_json"
+        ],
+        "title": "Body_ingest_dataset_api_v1_admin_datasets_ingest_post"
+      },
+      "Body_inspect_csv_api_v1_admin_cleaning_inspect_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_inspect_csv_api_v1_admin_cleaning_inspect_post"
+      },
+      "Body_preview_cleaning_api_v1_admin_cleaning_preview_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "config_json": {
+            "type": "string",
+            "title": "Config Json"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "config_json"
+        ],
+        "title": "Body_preview_cleaning_api_v1_admin_cleaning_preview_post"
+      },
+      "CleaningConfigIn": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "wide",
+              "long"
+            ],
+            "title": "Format",
+            "default": "wide"
+          },
+          "site_id_col": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Id Col"
+          },
+          "site_name_col": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Site Name Col"
+          },
+          "date_col": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Col"
+          },
+          "date_format": {
+            "type": "string",
+            "title": "Date Format",
+            "default": "auto"
+          },
+          "lon_col": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon Col"
+          },
+          "lat_col": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat Col"
+          },
+          "source_col": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Col"
+          },
+          "indicator_col": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indicator Col"
+          },
+          "value_col": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Col"
+          },
+          "value_columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Value Columns"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnRuleIn"
+            },
+            "type": "array",
+            "title": "Rules"
+          },
+          "drop_duplicates": {
+            "type": "boolean",
+            "title": "Drop Duplicates",
+            "default": true
+          },
+          "dedup_keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Dedup Keys"
+          },
+          "strip_whitespace": {
+            "type": "boolean",
+            "title": "Strip Whitespace",
+            "default": true
+          },
+          "coerce_non_numeric": {
+            "type": "string",
+            "enum": [
+              "invalid",
+              "drop"
+            ],
+            "title": "Coerce Non Numeric",
+            "default": "invalid"
+          }
+        },
+        "type": "object",
+        "title": "CleaningConfigIn"
+      },
+      "CleaningReportOut": {
+        "properties": {
+          "total_rows_in": {
+            "type": "integer",
+            "title": "Total Rows In"
+          },
+          "total_rows_out": {
+            "type": "integer",
+            "title": "Total Rows Out"
+          },
+          "duplicates_removed": {
+            "type": "integer",
+            "title": "Duplicates Removed"
+          },
+          "invalid_date_rows_dropped": {
+            "type": "integer",
+            "title": "Invalid Date Rows Dropped"
+          },
+          "invalid_value_rows_dropped": {
+            "type": "integer",
+            "title": "Invalid Value Rows Dropped"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counts"
+          },
+          "by_column": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "type": "object",
+            "title": "By Column"
+          },
+          "issue_samples": {
+            "items": {
+              "$ref": "#/components/schemas/IssueSampleOut"
+            },
+            "type": "array",
+            "title": "Issue Samples"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total_rows_in",
+          "total_rows_out",
+          "duplicates_removed",
+          "invalid_date_rows_dropped",
+          "invalid_value_rows_dropped",
+          "counts",
+          "by_column",
+          "issue_samples"
+        ],
+        "title": "CleaningReportOut"
+      },
+      "ColumnProfileOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "inferred_type": {
+            "type": "string",
+            "enum": [
+              "numeric",
+              "text"
+            ],
+            "title": "Inferred Type"
+          },
+          "non_empty": {
+            "type": "integer",
+            "title": "Non Empty"
+          },
+          "missing": {
+            "type": "integer",
+            "title": "Missing"
+          },
+          "unique": {
+            "type": "integer",
+            "title": "Unique"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "canonical_indicator": {
+            "type": "string",
+            "title": "Canonical Indicator"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "inferred_type",
+          "non_empty",
+          "missing",
+          "unique",
+          "canonical_indicator"
+        ],
+        "title": "ColumnProfileOut"
+      },
+      "ColumnRuleIn": {
+        "properties": {
+          "column": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Column"
+          },
+          "invalid_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invalid Min"
+          },
+          "invalid_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invalid Max"
+          },
+          "suspect_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suspect Min"
+          },
+          "suspect_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suspect Max"
+          },
+          "zero_is_suspect": {
+            "type": "boolean",
+            "title": "Zero Is Suspect",
+            "default": false
+          },
+          "invalid_action": {
+            "type": "string",
+            "enum": [
+              "null",
+              "drop"
+            ],
+            "title": "Invalid Action",
+            "default": "null"
+          }
+        },
+        "type": "object",
+        "required": [
+          "column"
+        ],
+        "title": "ColumnRuleIn"
+      },
+      "DatasetCatalogItem": {
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "citation": {
+            "type": "string",
+            "title": "Citation"
+          },
+          "default_standard": {
+            "type": "string",
+            "enum": [
+              "vn_wqi",
+              "awqi",
+              "gb3838"
+            ],
+            "title": "Default Standard"
+          },
+          "cadence": {
+            "type": "string",
+            "title": "Cadence"
+          },
+          "data_start": {
+            "type": "string",
+            "title": "Data Start"
+          },
+          "data_end": {
+            "type": "string",
+            "title": "Data End"
+          },
+          "indicators": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Indicators"
+          },
+          "n_sites": {
+            "type": "integer",
+            "title": "N Sites"
+          },
+          "n_measurements": {
+            "type": "integer",
+            "title": "N Measurements"
+          },
+          "n_ok": {
+            "type": "integer",
+            "title": "N Ok"
+          },
+          "n_suspect": {
+            "type": "integer",
+            "title": "N Suspect"
+          },
+          "n_invalid": {
+            "type": "integer",
+            "title": "N Invalid"
+          },
+          "parquet_available": {
+            "type": "boolean",
+            "title": "Parquet Available"
+          },
+          "loaded_at": {
+            "type": "string",
+            "title": "Loaded At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset_id",
+          "name",
+          "description",
+          "source",
+          "citation",
+          "default_standard",
+          "cadence",
+          "data_start",
+          "data_end",
+          "indicators",
+          "n_sites",
+          "n_measurements",
+          "n_ok",
+          "n_suspect",
+          "n_invalid",
+          "parquet_available",
+          "loaded_at"
+        ],
+        "title": "DatasetCatalogItem"
+      },
+      "DatasetCatalogOut": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/DatasetCatalogItem"
+            },
+            "type": "array",
+            "title": "Data"
+          },
+          "active_dataset_id": {
+            "type": "string",
+            "title": "Active Dataset Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data",
+          "active_dataset_id"
+        ],
+        "title": "DatasetCatalogOut"
+      },
       "DatasetOut": {
         "properties": {
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id",
+            "default": "cnemc-weekly"
+          },
+          "default_standard": {
+            "type": "string",
+            "enum": [
+              "vn_wqi",
+              "awqi",
+              "gb3838"
+            ],
+            "title": "Default Standard",
+            "default": "gb3838"
+          },
+          "indicators": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Indicators"
+          },
+          "parquet_available": {
+            "type": "boolean",
+            "title": "Parquet Available",
+            "default": false
+          },
           "title": {
             "type": "string",
             "title": "Title"
@@ -1294,6 +3825,132 @@
           "error"
         ],
         "title": "ErrorResponse"
+      },
+      "EvaluationOut": {
+        "properties": {
+          "standard": {
+            "type": "string",
+            "enum": [
+              "vn_wqi",
+              "awqi",
+              "gb3838"
+            ],
+            "title": "Standard"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "level_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level Code"
+          },
+          "level_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level Rank"
+          },
+          "level_label_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level Label En"
+          },
+          "level_label_vi": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level Label Vi"
+          },
+          "color_hex": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color Hex"
+          },
+          "deciding_indicator": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deciding Indicator"
+          },
+          "is_poor": {
+            "type": "boolean",
+            "title": "Is Poor",
+            "default": false
+          },
+          "is_critical": {
+            "type": "boolean",
+            "title": "Is Critical",
+            "default": false
+          },
+          "estimated": {
+            "type": "boolean",
+            "title": "Estimated",
+            "default": false
+          },
+          "partial": {
+            "type": "boolean",
+            "title": "Partial",
+            "default": false
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "standard"
+        ],
+        "title": "EvaluationOut"
       },
       "EvaluationRow": {
         "properties": {
@@ -1507,6 +4164,19 @@
         ],
         "title": "ForecastOut",
         "description": "One-week-ahead forecast for a single indicator at one monitoring site."
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
       },
       "HealthOut": {
         "properties": {
@@ -1747,6 +4417,178 @@
         ],
         "title": "IndicatorValue"
       },
+      "IngestResponseOut": {
+        "properties": {
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "default_standard": {
+            "type": "string",
+            "enum": [
+              "vn_wqi",
+              "awqi",
+              "gb3838"
+            ],
+            "title": "Default Standard"
+          },
+          "n_sites": {
+            "type": "integer",
+            "title": "N Sites"
+          },
+          "n_measurements": {
+            "type": "integer",
+            "title": "N Measurements"
+          },
+          "n_imputed": {
+            "type": "integer",
+            "title": "N Imputed"
+          },
+          "data_start": {
+            "type": "string",
+            "title": "Data Start"
+          },
+          "data_end": {
+            "type": "string",
+            "title": "Data End"
+          },
+          "indicators": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Indicators"
+          },
+          "parquet_path": {
+            "type": "string",
+            "title": "Parquet Path"
+          },
+          "parquet_files": {
+            "type": "integer",
+            "title": "Parquet Files"
+          },
+          "report": {
+            "$ref": "#/components/schemas/CleaningReportOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "dataset_id",
+          "name",
+          "default_standard",
+          "n_sites",
+          "n_measurements",
+          "n_imputed",
+          "data_start",
+          "data_end",
+          "indicators",
+          "parquet_path",
+          "parquet_files",
+          "report"
+        ],
+        "title": "IngestResponseOut"
+      },
+      "InspectOut": {
+        "properties": {
+          "row_count": {
+            "type": "integer",
+            "title": "Row Count"
+          },
+          "column_count": {
+            "type": "integer",
+            "title": "Column Count"
+          },
+          "delimiter": {
+            "type": "string",
+            "title": "Delimiter"
+          },
+          "detected_format": {
+            "type": "string",
+            "enum": [
+              "wide",
+              "long"
+            ],
+            "title": "Detected Format"
+          },
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ColumnProfileOut"
+            },
+            "type": "array",
+            "title": "Columns"
+          },
+          "suggested_mapping": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Suggested Mapping"
+          },
+          "suggested_rules": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Suggested Rules"
+          },
+          "sample_rows": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Sample Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row_count",
+          "column_count",
+          "delimiter",
+          "detected_format",
+          "columns",
+          "suggested_mapping",
+          "suggested_rules",
+          "sample_rows"
+        ],
+        "title": "InspectOut"
+      },
+      "IssueSampleOut": {
+        "properties": {
+          "row_number": {
+            "type": "integer",
+            "title": "Row Number"
+          },
+          "column": {
+            "type": "string",
+            "title": "Column"
+          },
+          "raw_value": {
+            "type": "string",
+            "title": "Raw Value"
+          },
+          "flag": {
+            "type": "string",
+            "title": "Flag"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "row_number",
+          "column",
+          "raw_value",
+          "flag",
+          "reason"
+        ],
+        "title": "IssueSampleOut"
+      },
       "LatestWeek": {
         "properties": {
           "date": {
@@ -1795,6 +4637,16 @@
             "type": "boolean",
             "title": "Class Estimated",
             "default": false
+          },
+          "evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -1804,8 +4656,81 @@
         ],
         "title": "LatestWeek"
       },
+      "LevelSpecOut": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "label_en": {
+            "type": "string",
+            "title": "Label En"
+          },
+          "label_vi": {
+            "type": "string",
+            "title": "Label Vi"
+          },
+          "color_hex": {
+            "type": "string",
+            "title": "Color Hex"
+          },
+          "range_text": {
+            "type": "string",
+            "title": "Range Text"
+          },
+          "usage_en": {
+            "type": "string",
+            "title": "Usage En"
+          },
+          "usage_vi": {
+            "type": "string",
+            "title": "Usage Vi"
+          },
+          "is_poor": {
+            "type": "boolean",
+            "title": "Is Poor",
+            "default": false
+          },
+          "is_critical": {
+            "type": "boolean",
+            "title": "Is Critical",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "rank",
+          "label_en",
+          "label_vi",
+          "color_hex",
+          "range_text",
+          "usage_en",
+          "usage_vi"
+        ],
+        "title": "LevelSpecOut"
+      },
       "OverviewOut": {
         "properties": {
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id",
+            "default": "cnemc-weekly"
+          },
+          "standard": {
+            "type": "string",
+            "enum": [
+              "vn_wqi",
+              "awqi",
+              "gb3838"
+            ],
+            "title": "Standard",
+            "default": "gb3838"
+          },
           "as_of": {
             "anyOf": [
               {
@@ -1836,7 +4761,7 @@
             },
             "type": "object",
             "title": "Class Counts",
-            "description": "Counts by class (I..V, worse_than_V, unknown) for active sites at data_end."
+            "description": "Counts by GB 3838 class (I..V, worse_than_V, unknown) for active sites."
           },
           "all_sites_class_counts": {
             "additionalProperties": {
@@ -1844,7 +4769,7 @@
             },
             "type": "object",
             "title": "All Sites Class Counts",
-            "description": "Counts by each site's latest class across all sites in the bounding box."
+            "description": "Counts by each site's latest GB 3838 class across all sites in bbox."
           },
           "pct_class_iii_or_better": {
             "anyOf": [
@@ -1856,7 +4781,35 @@
               }
             ],
             "title": "Pct Class Iii Or Better",
-            "description": "Percentage of active sites with known class that are Class I, II, or III."
+            "description": "Percentage of active sites with known GB 3838 class that are I, II, or III."
+          },
+          "level_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Level Counts",
+            "description": "Counts by active standard level for active sites at data_end."
+          },
+          "all_sites_level_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "All Sites Level Counts",
+            "description": "Counts by active standard level across all sites in the bounding box."
+          },
+          "pct_acceptable": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pct Acceptable",
+            "description": "Percentage of evaluated active sites in non-poor levels of active standard."
           }
         },
         "type": "object",
@@ -1979,8 +4932,109 @@
         "title": "QualityRules",
         "description": "Project cleaning thresholds (not part of GB 3838)."
       },
+      "RuleSetIn": {
+        "properties": {
+          "rule_set_id": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+            "title": "Rule Set Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Description",
+            "default": ""
+          },
+          "config": {
+            "$ref": "#/components/schemas/CleaningConfigIn"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule_set_id",
+          "name",
+          "config"
+        ],
+        "title": "RuleSetIn"
+      },
+      "RuleSetList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/RuleSetOut"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "RuleSetList"
+      },
+      "RuleSetOut": {
+        "properties": {
+          "rule_set_id": {
+            "type": "string",
+            "title": "Rule Set Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "config": {
+            "$ref": "#/components/schemas/CleaningConfigIn"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule_set_id",
+          "name",
+          "description",
+          "config",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "RuleSetOut"
+      },
       "SeriesMeta": {
         "properties": {
+          "dataset_id": {
+            "type": "string",
+            "title": "Dataset Id",
+            "default": "cnemc-weekly"
+          },
+          "standard": {
+            "type": "string",
+            "enum": [
+              "vn_wqi",
+              "awqi",
+              "gb3838"
+            ],
+            "title": "Standard",
+            "default": "gb3838"
+          },
           "site_id": {
             "type": "string",
             "title": "Site Id"
@@ -2119,6 +5173,16 @@
             "title": "Latest Class Estimated",
             "default": false
           },
+          "latest_evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "latest": {
             "anyOf": [
               {
@@ -2251,6 +5315,16 @@
             "type": "boolean",
             "title": "Latest Class Estimated",
             "default": false
+          },
+          "latest_evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -2266,6 +5340,83 @@
           "is_active"
         ],
         "title": "SiteOut"
+      },
+      "StandardList": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/StandardOut"
+            },
+            "type": "array",
+            "title": "Data"
+          }
+        },
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "StandardList"
+      },
+      "StandardOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "vn_wqi",
+              "awqi",
+              "gb3838"
+            ],
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "short_name": {
+            "type": "string",
+            "title": "Short Name"
+          },
+          "country": {
+            "type": "string",
+            "title": "Country"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "score_direction": {
+            "type": "string",
+            "title": "Score Direction"
+          },
+          "score_range": {
+            "type": "string",
+            "title": "Score Range"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "levels": {
+            "items": {
+              "$ref": "#/components/schemas/LevelSpecOut"
+            },
+            "type": "array",
+            "title": "Levels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "short_name",
+          "country",
+          "url",
+          "score_direction",
+          "score_range",
+          "description",
+          "levels"
+        ],
+        "title": "StandardOut"
       },
       "StandardRef": {
         "properties": {
@@ -2289,6 +5440,46 @@
           "evaluation"
         ],
         "title": "StandardRef"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
       },
       "WeekRow": {
         "properties": {
@@ -2348,6 +5539,16 @@
             "type": "boolean",
             "title": "Class Estimated",
             "default": false
+          },
+          "evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

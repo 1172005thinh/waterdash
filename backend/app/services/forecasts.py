@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-import sqlite3
 from datetime import date
+
+from sqlalchemy import Connection
 
 from backend.app.domain.classes import classify_indicator
 from backend.app.domain.indicators import Indicator
@@ -11,6 +12,7 @@ from backend.app.repositories import dataset as dataset_repo
 from backend.app.repositories import forecasts as forecast_repo
 from backend.app.repositories.sites import BBox
 from backend.app.schemas.forecasts import ForecastList, ForecastMeta, ForecastOut
+from backend.app.services.config import resolve_dataset_id
 
 
 def to_forecast_out(row: dict, data_end: str) -> ForecastOut:
@@ -40,22 +42,25 @@ def to_forecast_out(row: dict, data_end: str) -> ForecastOut:
 
 
 def list_forecasts(
-    conn: sqlite3.Connection,
+    conn: Connection,
     indicator: Indicator = "CODMn",
     site_id: str | None = None,
     bbox: BBox | None = None,
+    *,
+    dataset_id: str | None = None,
 ) -> ForecastList:
     """Return precomputed forecasts matching the requested filters."""
-    meta = dataset_repo.get_meta(conn)
+    ds_id = resolve_dataset_id(conn, dataset_id)
+    meta = dataset_repo.get_meta(conn, ds_id)
     data_end = meta.get("data_end", "")
     data_end_date = date.fromisoformat(data_end) if data_end else None
 
-    rows = forecast_repo.list_forecasts(conn, indicator, site_id, bbox)
+    rows = forecast_repo.list_forecasts(conn, indicator, site_id, bbox, dataset_id=ds_id)
     if rows:
         available = True
         model_name: str | None = rows[0]["model_name"]
     elif site_id is not None or bbox is not None:
-        unfiltered = forecast_repo.list_forecasts(conn, indicator, None, None)
+        unfiltered = forecast_repo.list_forecasts(conn, indicator, None, None, dataset_id=ds_id)
         available = bool(unfiltered)
         model_name = unfiltered[0]["model_name"] if unfiltered else None
     else:

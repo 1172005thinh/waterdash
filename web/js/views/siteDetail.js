@@ -2,23 +2,40 @@ import {
   getIndicators,
   getMeasurements,
   getMeasurementsCsvUrl,
+  getMeasurementsParquetUrl,
   getSite,
 } from "../api.js";
 import { icon } from "../icons.js";
-import { t, formatClass, formatNumber } from "../i18n.js";
+import { t, formatNumber } from "../i18n.js";
 import { getState } from "../store.js";
 import {
   classBadge,
   classColor,
   echartsThemeColors,
   escapeHtml,
+  evaluationBadge,
   renderEmptyState,
   renderErrorState,
   renderSkeleton,
 } from "../ui.js";
 
-const INDICATOR_ORDER = ["CODMn", "NH4N", "DO", "pH"];
+const DEFAULT_INDICATOR_ORDER = ["pH", "DO", "COD", "NH4N", "NO2N", "TSS", "Coliform"];
 const PAGE_SIZE = 25;
+
+const EXTRA_INDICATOR_META = {
+  pH: { name: "pH", unit: "pH", description: "Field pH (QCVN 08:2023 permissible 6.0–8.5)" },
+  DO: { name: "Dissolved Oxygen", unit: "mg/L", description: "Dissolved oxygen (higher is better)" },
+  COD: { name: "Chemical Oxygen Demand", unit: "mg/L", description: "Organic pollution demand (lower is better)" },
+  BOD5: { name: "Biochemical Oxygen Demand (5-day)", unit: "mg/L", description: "Biodegradable organic matter" },
+  NH4N: { name: "Ammonium Nitrogen (NH4+-N)", unit: "mg/L", description: "Nutrient / wastewater indicator" },
+  NO2N: { name: "Nitrite Nitrogen (NO2--N)", unit: "mg/L", description: "QCVN 08:2023 limit 0.05 mg/L" },
+  NO3N: { name: "Nitrate Nitrogen (NO3--N)", unit: "mg/L", description: "Oxidized nitrogen nutrient" },
+  PO4P: { name: "Phosphate (PO43--P)", unit: "mg/L", description: "Eutrophication nutrient" },
+  TSS: { name: "Total Suspended Solids", unit: "mg/L", description: "Suspended particulate matter" },
+  Coliform: { name: "Total Coliform", unit: "MPN/100 mL", description: "Microbiological indicator (Group V)" },
+  Ecoli: { name: "E. coli", unit: "MPN/100 mL", description: "Fecal coliform indicator (Group V)" },
+  Temp: { name: "Water Temperature", unit: "°C", description: "Water temperature for DO saturation" },
+};
 
 function shiftYears(isoDate, yearsDelta) {
   if (!isoDate) return "";
@@ -44,8 +61,14 @@ export async function mountSiteDetail(container, ctx, siteId) {
   container.innerHTML = renderSkeleton(4);
 
   function orderedIndicators() {
-    const primary = getState().defaultIndicator || "CODMn";
-    return [primary, ...INDICATOR_ORDER.filter((c) => c !== primary)];
+    const avail = seriesRes?.meta?.indicators?.length
+      ? seriesRes.meta.indicators
+      : DEFAULT_INDICATOR_ORDER;
+    const primary = getState().defaultIndicator || avail[0];
+    if (avail.includes(primary)) {
+      return [primary, ...avail.filter((c) => c !== primary)];
+    }
+    return [...avail];
   }
 
   function disposeCharts() {
@@ -68,7 +91,10 @@ export async function mountSiteDetail(container, ctx, siteId) {
       if (ctx.disposed) return;
 
       site = siteData;
-      indicatorMetaMap = Object.fromEntries((indRes.data || []).map((i) => [i.code, i]));
+      indicatorMetaMap = {
+        ...EXTRA_INDICATOR_META,
+        ...Object.fromEntries((indRes.data || []).map((i) => [i.code, i])),
+      };
       await loadSeries();
     } catch (err) {
       if (err.name === "AbortError" || ctx.disposed) return;
@@ -102,6 +128,9 @@ export async function mountSiteDetail(container, ctx, siteId) {
   function renderForecastCard() {
     const fc = site.forecast;
     if (!fc) {
+      if ((seriesRes?.meta?.dataset_id || "") !== "cnemc-weekly") {
+        return "";
+      }
       return `
         <section class="card glass forecast-card">
           <div class="forecast-main">
@@ -119,10 +148,7 @@ export async function mountSiteDetail(container, ctx, siteId) {
       fc.last_value !== null && fc.last_value !== undefined
         ? fc.predicted_value - fc.last_value
         : null;
-    const deltaStr =
-      delta === null
-        ? ""
-        : `${delta >= 0 ? "+" : ""}${delta.toFixed(2)}`;
+    const deltaStr = delta === null ? "" : `${delta >= 0 ? "+" : ""}${delta.toFixed(2)}`;
 
     return `
       <section class="card glass forecast-card ${fc.is_stale ? "stale" : ""}">
@@ -167,14 +193,18 @@ export async function mountSiteDetail(container, ctx, siteId) {
     if (!site || !seriesRes) return;
     disposeCharts();
 
-    const csvUrl = getMeasurementsCsvUrl(siteId, {
+    const exportParams = {
       start: start || null,
       end: end || null,
       include_imputed: includeImputed,
-    });
+    };
+    const csvUrl = getMeasurementsCsvUrl(siteId, exportParams);
+    const pqUrl = getMeasurementsParquetUrl(siteId, exportParams);
 
     const meta = seriesRes.meta || {};
     const indicators = orderedIndicators();
+    const deciding =
+      site.latest_evaluation?.deciding_indicator || site.latest_deciding_indicator || null;
 
     container.innerHTML = `
       <div class="stack-lg">
@@ -199,10 +229,14 @@ export async function mountSiteDetail(container, ctx, siteId) {
           </div>
 
           <div class="hero-right">
-            ${classBadge(site.latest_class, site.latest_class_estimated, { lg: true })}
+            ${evaluationBadge(site.latest_evaluation, {
+              lg: true,
+              fallbackClass: site.latest_class,
+              fallbackEst: site.latest_class_estimated,
+            })}
             ${
-              site.latest_deciding_indicator
-                ? `<span class="pill mono">${escapeHtml(t("overview.deciding"))}: ${escapeHtml(site.latest_deciding_indicator)}</span>`
+              deciding
+                ? `<span class="pill mono">${escapeHtml(t("overview.deciding"))}: ${escapeHtml(deciding)}</span>`
                 : ""
             }
             <a
@@ -214,6 +248,15 @@ export async function mountSiteDetail(container, ctx, siteId) {
               ${icon("download", 15)}
               <span>${escapeHtml(t("common.csv"))}</span>
             </a>
+            <a
+              class="btn"
+              href="${escapeHtml(pqUrl)}"
+              download="site-${escapeHtml(site.site_id)}-measurements.parquet"
+              title="${escapeHtml(t("common.parquetTip"))}"
+            >
+              ${icon("database", 15)}
+              <span>${escapeHtml(t("common.parquet"))}</span>
+            </a>
           </div>
         </section>
 
@@ -222,10 +265,15 @@ export async function mountSiteDetail(container, ctx, siteId) {
         <section class="card glass toolbar">
           <div class="chip-group" id="detail-presets">
             <button type="button" class="chip ${activePreset === "all" ? "active" : ""}" data-preset="all" aria-pressed="${activePreset === "all" ? "true" : "false"}">${escapeHtml(t("detail.presetAll"))}</button>
+            <button type="button" class="chip ${activePreset === "5y" ? "active" : ""}" data-preset="5y" aria-pressed="${activePreset === "5y" ? "true" : "false"}">5Y</button>
             <button type="button" class="chip ${activePreset === "3y" ? "active" : ""}" data-preset="3y" aria-pressed="${activePreset === "3y" ? "true" : "false"}">${escapeHtml(t("detail.preset3y"))}</button>
             <button type="button" class="chip ${activePreset === "1y" ? "active" : ""}" data-preset="1y" aria-pressed="${activePreset === "1y" ? "true" : "false"}">${escapeHtml(t("detail.preset1y"))}</button>
-            <button type="button" class="chip ${activePreset === "2016" ? "active" : ""}" data-preset="2016" aria-pressed="${activePreset === "2016" ? "true" : "false"}">${escapeHtml(t("detail.preset2016"))}</button>
-            <button type="button" class="chip ${activePreset === "2018" ? "active" : ""}" data-preset="2018" aria-pressed="${activePreset === "2018" ? "true" : "false"}">${escapeHtml(t("detail.preset2018"))}</button>
+            ${
+              (meta.dataset_id || "") === "cnemc-weekly"
+                ? `<button type="button" class="chip ${activePreset === "2016" ? "active" : ""}" data-preset="2016" aria-pressed="${activePreset === "2016" ? "true" : "false"}">${escapeHtml(t("detail.preset2016"))}</button>
+                   <button type="button" class="chip ${activePreset === "2018" ? "active" : ""}" data-preset="2018" aria-pressed="${activePreset === "2018" ? "true" : "false"}">${escapeHtml(t("detail.preset2018"))}</button>`
+                : ""
+            }
           </div>
 
           <div class="chip-group">
@@ -260,7 +308,9 @@ export async function mountSiteDetail(container, ctx, siteId) {
                   ? "≤"
                   : info.comparison === "at_least"
                   ? "≥"
-                  : "6–9";
+                  : info.comparison === "within_range"
+                  ? "6–9"
+                  : "";
               const unit = info.unit ? `(${info.unit})` : "";
               return `
                 <article class="card glass">
@@ -269,7 +319,7 @@ export async function mountSiteDetail(container, ctx, siteId) {
                       <span class="card-title-icon">${icon("activity", 17)}</span>
                       <span class="mono">${escapeHtml(code)}</span>
                       <span style="font-weight:500;font-size:0.84rem;color:var(--text-muted)">${escapeHtml(unit)}</span>
-                      <span class="pill mono">${escapeHtml(dir)}</span>
+                      ${dir ? `<span class="pill mono">${escapeHtml(dir)}</span>` : ""}
                       <span class="info-hint" title="${escapeHtml(info.name || code)}${info.description ? " — " + escapeHtml(info.description) : ""}">${icon("info", 14)}</span>
                     </h2>
                     <div class="chip-group" style="font-size:0.74rem;color:var(--text-muted)">
@@ -304,7 +354,7 @@ export async function mountSiteDetail(container, ctx, siteId) {
 
     bindFilterEvents();
     renderCharts(indicators);
-    renderTable();
+    renderTable(indicators);
   }
 
   function bindFilterEvents() {
@@ -317,6 +367,9 @@ export async function mountSiteDetail(container, ctx, siteId) {
       if (preset === "all") {
         start = "";
         end = "";
+      } else if (preset === "5y") {
+        start = shiftYears(anchorEnd, -5);
+        end = anchorEnd;
       } else if (preset === "3y") {
         start = shiftYears(anchorEnd, -3);
         end = anchorEnd;
@@ -455,26 +508,12 @@ export async function mountSiteDetail(container, ctx, siteId) {
 
         if (includeImputed && val !== null) {
           if (cell?.is_imputed) {
-            impData.push({
-              value: val,
-              symbol: "emptyCircle",
-              symbolSize: 7,
-              cell,
-              row,
-            });
+            impData.push({ value: val, symbol: "emptyCircle", symbolSize: 7, cell, row });
           } else {
             const prevImp = rows[i - 1]?.values?.[code]?.is_imputed && rows[i - 1]?.values?.[code]?.value !== null;
             const nextImp = rows[i + 1]?.values?.[code]?.is_imputed && rows[i + 1]?.values?.[code]?.value !== null;
             if (prevImp || nextImp) {
-              // Invisible anchor on adjacent real observation so dashed imputed line connects cleanly across short gaps.
-              impData.push({
-                value: val,
-                symbol: "circle",
-                symbolSize: 0,
-                isAnchor: true,
-                cell,
-                row,
-              });
+              impData.push({ value: val, symbol: "circle", symbolSize: 0, isAnchor: true, cell, row });
             } else {
               impData.push(null);
             }
@@ -498,21 +537,14 @@ export async function mountSiteDetail(container, ctx, siteId) {
           name: t("detail.observed"),
           type: "line",
           data: obsData,
-          connectNulls: false, // Missing weeks stay genuine gaps
+          connectNulls: false,
           showSymbol: rows.length <= 75,
           symbol: "circle",
           symbolSize: 5,
           lineStyle: { color: theme.river, width: 2 },
           itemStyle: { color: theme.river },
-          markLine: {
-            silent: true,
-            symbol: "none",
-            data: markLineData,
-          },
-          markArea: {
-            silent: true,
-            data: markAreaData,
-          },
+          markLine: { silent: true, symbol: "none", data: markLineData },
+          markArea: { silent: true, data: markAreaData },
         },
       ];
 
@@ -535,11 +567,7 @@ export async function mountSiteDetail(container, ctx, siteId) {
         symbol: "triangle",
         symbolSize: 11,
         z: 10,
-        itemStyle: {
-          color: theme.warn,
-          borderColor: "#ffffff",
-          borderWidth: 1,
-        },
+        itemStyle: { color: theme.warn, borderColor: "#ffffff", borderWidth: 1 },
       });
 
       chart.setOption({
@@ -563,12 +591,16 @@ export async function mountSiteDetail(container, ctx, siteId) {
             const statusStr = escapeHtml(r.status);
             const flagStr = c ? escapeHtml(c.quality_flag) : "missing";
             const impStr = c?.is_imputed ? ` · ${escapeHtml(c.impute_method || "imputed")}` : "";
-            const clsStr = r.class ? formatClass(r.class) : "—";
+            const ev = r.evaluation;
+            const evText =
+              ev && ev.score !== null && ev.score !== undefined
+                ? `${Number(ev.score).toFixed(1)} (${ev.level_label_en || ev.level_code || "—"})`
+                : r.class || "—";
             return `
               <div class="mono" style="font-weight:700;margin-bottom:4px">${escapeHtml(r.date)}</div>
               <div><strong>${escapeHtml(code)}:</strong> <span class="mono">${valStr}</span></div>
               <div style="font-size:11px;opacity:0.85">${statusStr} · ${flagStr}${impStr}</div>
-              <div style="font-size:11px;margin-top:2px">${escapeHtml(t("sites.colClass"))}: <strong>${escapeHtml(clsStr)}</strong></div>
+              <div style="font-size:11px;margin-top:2px">${escapeHtml(t("sites.colClass"))}: <strong>${escapeHtml(evText)}</strong></div>
             `;
           },
         },
@@ -605,10 +637,10 @@ export async function mountSiteDetail(container, ctx, siteId) {
     }
   }
 
-  function renderTable() {
+  function renderTable(indicators) {
     const wrap = document.getElementById("detail-table-wrap");
     if (!wrap || !seriesRes) return;
-    const allRows = [...(seriesRes.data || [])].reverse(); // newest first for table
+    const allRows = [...(seriesRes.data || [])].reverse();
     const totalPages = Math.max(1, Math.ceil(allRows.length / PAGE_SIZE));
     if (page > totalPages) page = totalPages;
     const slice = allRows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -655,10 +687,7 @@ export async function mountSiteDetail(container, ctx, siteId) {
               <th scope="col">${escapeHtml(t("detail.colFlag"))}</th>
               <th scope="col">${escapeHtml(t("sites.colClass"))}</th>
               <th scope="col">${escapeHtml(t("sites.colDeciding"))}</th>
-              <th scope="col" class="mono">CODMn</th>
-              <th scope="col" class="mono">NH4N</th>
-              <th scope="col" class="mono">DO</th>
-              <th scope="col" class="mono">pH</th>
+              ${indicators.map((code) => `<th scope="col" class="mono">${escapeHtml(code)}</th>`).join("")}
             </tr>
           </thead>
           <tbody>
@@ -668,12 +697,9 @@ export async function mountSiteDetail(container, ctx, siteId) {
               <tr>
                 <td class="mono">${escapeHtml(r.date)}</td>
                 <td>${statusIcon(r.status)}</td>
-                <td>${classBadge(r.class, r.class_estimated)}</td>
-                <td class="mono">${escapeHtml(r.deciding_indicator || "—")}</td>
-                <td>${renderCell(r.values?.CODMn)}</td>
-                <td>${renderCell(r.values?.NH4N)}</td>
-                <td>${renderCell(r.values?.DO)}</td>
-                <td>${renderCell(r.values?.pH)}</td>
+                <td>${evaluationBadge(r.evaluation, { fallbackClass: r.class, fallbackEst: r.class_estimated })}</td>
+                <td class="mono">${escapeHtml(r.evaluation?.deciding_indicator || r.deciding_indicator || "—")}</td>
+                ${indicators.map((code) => `<td>${renderCell(r.values?.[code])}</td>`).join("")}
               </tr>
             `
               )
@@ -697,13 +723,13 @@ export async function mountSiteDetail(container, ctx, siteId) {
     document.getElementById("tbl-prev")?.addEventListener("click", () => {
       if (page > 1) {
         page -= 1;
-        renderTable();
+        renderTable(indicators);
       }
     });
     document.getElementById("tbl-next")?.addEventListener("click", () => {
       if (page < totalPages) {
         page += 1;
-        renderTable();
+        renderTable(indicators);
       }
     });
   }
@@ -716,6 +742,9 @@ export async function mountSiteDetail(container, ctx, siteId) {
     },
     onThemeOrLang() {
       render();
+    },
+    onContextChange() {
+      loadAll();
     },
     dispose() {
       disposeCharts();

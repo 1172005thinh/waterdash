@@ -41,6 +41,7 @@ PROMPT.md
 .venv/
 .claude/settings.local.json
 /data/raw/
+/data/parquet/
 *.sqlite3
 *.sqlite3.tmp
 .coverage
