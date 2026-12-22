@@ -1,30 +1,94 @@
 \chapter{CƠ SỞ LÝ THUYẾT VÀ CÔNG NGHỆ}
 
 \section{Cloud Computing và mô hình triển khai}
-NIST mô tả Cloud Computing là truy cập mạng theo nhu cầu tới tập tài nguyên có thể cấu hình, được cấp phát và thu hồi nhanh \cite{nist}. Waterdash dùng Docker Compose để quản lý container trên một máy chủ self-hosted. Đây là triển khai ứng dụng container trên hạ tầng nhóm quản lý; không có bằng chứng về IaaS/PaaS công cộng trong môi trường hiện tại, nên báo cáo không gọi đây là triển khai AWS.
+NIST SP 800-145 định nghĩa điện toán đám mây là mô hình cho phép truy cập mạng theo nhu cầu tới tập tài nguyên tính toán và lưu trữ có khả năng cấu hình linh hoạt \cite{nist}. Trong workspace hiện tại, \texttt{waterdash} dùng Docker Compose để đóng gói tầng web tĩnh, API, cơ sở dữ liệu quan hệ PostgreSQL 16 và các tác vụ ETL/test thành dịch vụ cô lập trên một host self-hosted, đồng thời chuẩn bị sẵn cấu hình tương thích để ánh xạ lên kiến trúc quản trị trên AWS (Amazon RDS, S3/Athena, ECS Fargate) khi triển khai mở rộng.
 
-\section{Container và điều phối dịch vụ}
-Container đóng gói tiến trình và thư viện trong môi trường cô lập. Dockerfile dùng chung stage Python nền, rồi tách target test, api và ml. Multi-stage build cho phép tạo ảnh theo mục đích từ một file cấu hình \cite{docker-multistage}. Compose khai báo service, mạng và ràng buộc khởi động trong YAML; mạng mặc định hỗ trợ phân giải service theo tên \cite{compose-networking}.
+\section{Container, reverse proxy và giới hạn tải upload}
+Container đóng gói ứng dụng cùng toàn bộ thư viện phụ thuộc để đảm bảo môi trường chạy nhất quán. \texttt{Dockerfile} của \texttt{waterdash} sử dụng multi-stage build từ ảnh nền \texttt{python:3.11-slim}, tách thành ba target chuyên biệt: \texttt{test} (cài thêm \texttt{pytest}, \texttt{ruff}, \texttt{httpx}, \texttt{coverage}), \texttt{api} (tạo và chạy dưới user không có quyền root \texttt{waterdash} với health check định kỳ) và \texttt{ml} (chứa entrypoint phục vụ SageMaker) \cite{docker-multistage,waterdash}.
 
-\section{Reverse proxy, giới hạn tốc độ và health check}
-Nginx phục vụ web tĩnh và chuyển tiếp \texttt{/api/} đến FastAPI. Module proxy hỗ trợ chuyển request tới upstream \cite{nginx-proxy}. Cấu hình \texttt{limit\_req} dùng khóa địa chỉ client với tốc độ 20 request/giây, burst 40 và \texttt{nodelay}; upstream timeout được đặt 60 giây \cite{nginx-limit}. Đây là thông số trong file cấu hình, không phải kết quả tải đã đo. Compose có thể đợi dependency healthy khi \texttt{depends\_on} dùng \texttt{service\_healthy} \cite{compose-startup}; ở đây web phụ thuộc health check của API.
+Docker Compose điều phối thứ tự khởi động theo tình trạng sẵn sàng (\texttt{condition: service\_healthy}) trên mạng bridge nội bộ: \texttt{postgres} đạt \texttt{pg\_isready} trước khi \texttt{api} khởi động, và \texttt{api} vượt qua \nolinkurl{/api/v1/health} trước khi \texttt{web} nhận traffic \cite{compose-networking,compose-startup}. Nginx \texttt{1.27-alpine} phục vụ SPA tĩnh và proxy tuyến \texttt{/api/} sang \texttt{api:8000} kèm giới hạn tốc độ \texttt{limit\_req} (20 request/giây/IP, \texttt{burst=40}, \texttt{nodelay}) và \texttt{client\_max\_body\_size 30m} nhằm tiếp nhận tệp CSV upload từ trang Admin \cite{nginx-proxy,nginx-limit}. Các giá trị trên là thông số cấu hình khai báo, không phải kết quả benchmark tải.
 
-\section{API và lưu trữ}
-FastAPI cung cấp REST API với schema Pydantic và OpenAPI \cite{fastapi,waterdash}. API mở SQLite bằng URI \texttt{mode=ro}, chế độ kết nối từ chối cập nhật dữ liệu \cite{python-sqlite}. ETL tạo database dẫn xuất mới; các request đọc không thay đổi trạng thái lưu trữ.
+\section{PostgreSQL 16 phân vùng và Apache Parquet Data Lake}
+Thay vì lưu một tệp SQLite duy nhất vốn khóa ghi toàn cục khi ETL chạy và khó chia sẻ giữa nhiều container, tầng OLTP được chuyển sang \textbf{PostgreSQL 16} thông qua \textbf{SQLAlchemy 2.0 Core} và driver \textbf{psycopg v3} \cite{pg16-partition,sqlalchemy20}. Cơ chế MVCC (\emph{Multi-Version Concurrency Control}) ở mức dòng kết hợp \emph{Connection Pool} (\texttt{pool\_size=5}, \texttt{max\_overflow=10}, \texttt{pool\_pre\_ping=True}, \texttt{pool\_recycle=1800}) cho phép nhiều truy vấn đọc từ dashboard chạy đồng thời với giao dịch nạp hoặc cập nhật tập dữ liệu từ cổng Admin mà không xung đột khóa tệp. Bảng \texttt{measurements} khai báo phân vùng theo khoảng thời gian \texttt{PARTITION BY RANGE (date)} từ năm 2007 đến 2027 kèm phân vùng \texttt{measurements\_default}, giúp định tuyến và tỉa phân vùng (\emph{partition pruning}) khi lọc theo năm. SQLite chỉ còn đóng vai trò cơ sở dữ liệu dự phòng cục bộ cho các bài kiểm thử đơn vị ngoại tuyến khi biến \nolinkurl{WATERDASH_DATABASE_URL} không được thiết lập.
 
-\section{Lựa chọn công nghệ}
+Song song với OLTP, hệ thống duy trì lớp lưu trữ dạng cột \textbf{Apache Parquet} nén \textbf{Snappy} thông qua \texttt{PyArrow} \cite{parquet-pyarrow}, tổ chức theo chuẩn phân vùng Hive:
 \begin{center}
+\nolinkurl{<parquet_dir>/dataset_id=<id>/year=<YYYY>/measurements.parquet}
+\end{center}
+kèm tệp \texttt{imputed.parquet} nếu tập dữ liệu có giá trị nội suy. Định dạng cột cho phép đọc chọn lọc từng cột và từng năm, giúp kết nối trực tiếp với công cụ phân tích Big Data như AWS Glue Data Catalog, Amazon Athena hoặc Apache Spark qua đồng bộ S3 tùy chọn (\nolinkurl{WATERDASH_PARQUET_S3_BUCKET}).
+
+\section{Bộ ba tiêu chuẩn đánh giá chất lượng nước}
+Mô-đun \nolinkurl{backend/app/domain/standards/} áp dụng mẫu thiết kế Strategy để chuẩn hóa tên chỉ báo từ các nguồn dữ liệu khác nhau (ví dụ ánh xạ \texttt{N-NH4}/\texttt{nh3\_n} về \texttt{NH4N}, \texttt{Temperature} về \texttt{Temp}) và chấm điểm đồng nhất theo ba chuẩn dưới đây \cite{waterdash}.
+
+\subsection{Chỉ số chất lượng nước Việt Nam (VN\_WQI)}
+Được hiện thực theo \textbf{Quyết định 1460/QĐ-TCMT} ngày 12/11/2019 của Tổng cục Môi trường \cite{qd1460}. Oxy hòa tan bão hòa tại nhiệt độ nước $T$ ($^\circ\text{C}$) tính theo đa thức:
+\begin{equation}
+DO_{\text{bh}}(T) = 14.652 - 0.41022\,T + 0.0079910\,T^2 - 0.000077774\,T^3
+\end{equation}
+Từ tỷ lệ phần trăm bão hòa $DO_{\%} = (DO / DO_{\text{bh}}) \times 100$ cùng Bảng 1, 3, 4 của Quyết định 1460/QĐ-TCMT, hệ thống tính chỉ số phụ $q_i$ bằng nội suy tuyến tính từng đoạn cho Nhóm I (\texttt{pH}), Nhóm IV (\texttt{DO\%}, \texttt{BOD5}, \texttt{COD}, \texttt{TOC}, \texttt{NH4N}, \texttt{NO3N}, \texttt{PO4P}; riêng \texttt{NO2N} dùng hàm bậc $100$ nếu $\le 0.05$ mg/L và $10$ nếu vượt ngưỡng; chủ động loại trừ \texttt{CODMn} vì quy chuẩn dùng \texttt{COD}) và Nhóm V (\texttt{Coliform}, \texttt{Ecoli}). Với hệ số $f_{\text{I}} = WQI_{\text{I}} / 100$ (gán $f_{\text{I}} = 1.0$ nếu thiếu \texttt{pH}), chỉ số tổng hợp được tính theo từng trường hợp hiện diện của các nhóm:
+\begin{equation}
+\text{VN\_WQI} =
+\begin{cases}
+f_{\text{I}} \left( \overline{WQI}_{\text{IV}}^{\,2} \cdot \overline{WQI}_{\text{V}} \right)^{1/3}, & \text{có đủ Nhóm IV và Nhóm V}\\
+f_{\text{I}} \cdot \overline{WQI}_{\text{IV}}, & \text{chỉ có Nhóm IV (thiếu V)}\\
+f_{\text{I}} \cdot \overline{WQI}_{\text{V}}, & \text{chỉ có Nhóm V (thiếu IV)}\\
+WQI_{\text{I}}, & \text{chỉ có Nhóm I (\texttt{pH})}
+\end{cases}
+\end{equation}
+Kết quả được chặn trong $[0, 100]$ và làm tròn một chữ số thập phân. Theo quy định chặt chẽ của Quyết định 1460, phép tính chuẩn đòi hỏi $\ge 3$ nhóm thông số trong đó Nhóm IV có $\ge 3$ thông số và có nhiệt độ nước thực đo. Để phục vụ đánh giá các tập dữ liệu ít thông số hơn (như bộ 4 chỉ báo CNEMC hoặc tập thiếu cột nhiệt độ), hệ thống cung cấp tham số \texttt{allow\_partial} và nhiệt độ giả định \texttt{default\_temp\_c}, đồng thời gắn cờ minh bạch \texttt{partial=true} kèm ghi chú lý do trong API.
+
+\subsection{Chỉ số trọng số số học AWQI (QCVN 08:2023/BTNMT)}
+Phương pháp AWQI (\emph{Weighted Arithmetic Water Quality Index}) hiệu chỉnh theo giới hạn cho phép $S_i$ mức B của \textbf{QCVN 08:2023/BTNMT} và giá trị lý tưởng $V_{i0}$ \cite{qcvn08,waterdash}. Hệ thống hỗ trợ tính AWQI trên mọi tập con khác rỗng gồm tối đa 13 chỉ báo (\texttt{pH}, \texttt{DO}, \texttt{CODMn}, \texttt{COD}, \texttt{BOD5}, \texttt{TOC}, \texttt{NH4N}, \texttt{NO3N}, \texttt{NO2N}, \texttt{PO4P}, \texttt{TSS}, \texttt{Coliform}, \texttt{Ecoli}):
+\begin{equation}
+K = \frac{1}{\sum_{i} \frac{1}{S_i}}, \qquad W_i = \frac{K}{S_i}, \qquad \text{AWQI} = \sum_{i} W_i\, Q_i
+\end{equation}
+trong đó chỉ số chất lượng tương đối $Q_i$ được xác định phân mảnh theo đặc tính từng chỉ báo ($V_{i0} = 14.6$ và $S_i = 5.0$ cho \texttt{DO}; $V_0 = 7.0$ và khoảng cho phép bất đối xứng $[6.0, 8.5]$ cho \texttt{pH}; $V_{i0} = 0.0$ cho các chỉ báo còn lại):
+\begin{equation}
+Q_i =
+\begin{cases}
+100\,\dfrac{|V_i - 7.0|}{|B - 7.0|} \;\text{ với } B = 6.0 \text{ nếu } V_i < 7.0, \; B = 8.5 \text{ nếu } V_i \ge 7.0, & \text{với \texttt{pH}}\\
+0 \text{ nếu } V_i \ge V_{i0},\; \text{ngược lại } 100\,\dfrac{|V_i - V_{i0}|}{|S_i - V_{i0}|}, & \text{với \texttt{DO}}\\
+0 \text{ nếu } V_i \le V_{i0},\; \text{ngược lại } 100\,\dfrac{V_i - V_{i0}}{S_i - V_{i0}}, & \text{các chỉ báo khác}
+\end{cases}
+\end{equation}
+Khác với \texttt{VN\_WQI} (cao hơn là tốt hơn), điểm \texttt{AWQI} càng thấp chất lượng nước càng sạch.
+
+\begin{table}[htbp]
+\centering
 \small
-\begin{tabularx}{\textwidth}{p{0.20\textwidth}p{0.31\textwidth}L}
+\caption{Thang phân mức của VN\_WQI (6 bậc) và AWQI (5 bậc)}\label{tab:wqi-scales}
+\begin{tabularx}{\textwidth}{p{0.23\textwidth}L L}
 \toprule
-\textbf{Thành phần} & \textbf{Vai trò} & \textbf{Lý do}\\
+\textbf{Nhóm phân loại} & \textbf{VN\_WQI (cao hơn tốt hơn)} & \textbf{AWQI (thấp hơn tốt hơn)}\\
 \midrule
-Docker Compose & Quản lý web/API/job ETL/test & Một host, ít dịch vụ, dễ dựng lại\\
-Nginx & Static web + reverse proxy & Một điểm vào HTTP; API không publish host port\\
-FastAPI & REST API đọc & Schema, validation và OpenAPI\\
-SQLite & Kho dẫn xuất & Không cần DB server, API read-only\\
-Joblib / scikit-learn & Dự báo CODMn & Tính offline trong ETL\\
+Rất tốt & 91--100 (cấp sinh hoạt tốt) & 0--25 (nước rất sạch)\\
+Tốt & 76--90 (sinh hoạt sau xử lý) & 26--50 (sinh hoạt/thủy sản)\\
+Trung bình / Kém & 51--75 (Trung bình -- tưới tiêu) & 51--75 (Kém -- tưới tiêu/công nghiệp)\\
+Xấu / Rất kém & 26--50 (Xấu -- giao thông thủy) & 76--100 (Rất kém -- ô nhiễm rõ rệt)\\
+Ô nhiễm nặng & 10--25 (Kém -- ô nhiễm nặng); $<10$ (Ô nhiễm rất nặng) & $>100$ (Không phù hợp -- ô nhiễm nặng)\\
 \bottomrule
 \end{tabularx}
-\end{center}
-Các lựa chọn ưu tiên số thành phần ít, dễ trình bày và phù hợp phạm vi một máy chủ. Chúng không tự tạo ra đặc tính sẵn sàng cao hay khả năng mở rộng ngang.
+\end{table}
+
+\subsection{Quy chuẩn GB 3838-2002 (Bảng 1)}
+Áp dụng cho phân hạng đơn yếu tố (\emph{single-factor}): hạng chất lượng của một tuần quan trắc (\texttt{I}--\texttt{V} hoặc \texttt{worse\_than\_V}) do chỉ báo xấu nhất quyết định theo Bảng 1 của tiêu chuẩn GB 3838-2002 \cite{gb3838}; riêng \texttt{pH} trong đoạn $[6, 9]$ đạt loại \texttt{I} và ngoài đoạn này xếp \texttt{worse\_than\_V}.
+
+\section{Lựa chọn công nghệ}
+\begin{table}[htbp]
+\centering
+\small
+\caption{Lựa chọn công nghệ chính trong kiến trúc nâng cấp}\label{tab:tech-choices}
+\begin{tabularx}{\textwidth}{p{0.24\textwidth}p{0.28\textwidth}L}
+\toprule
+\textbf{Thành phần} & \textbf{Vai trò} & \textbf{Lý do chọn}\\
+\midrule
+Docker Compose & Điều phối \texttt{postgres}, \texttt{api}, \texttt{web}, \texttt{etl}, \texttt{test} & Dựng môi trường lặp lại trên một host và tương thích ảnh container cho đám mây\\
+Nginx \texttt{1.27-alpine} & Web tĩnh + reverse proxy & Một điểm vào HTTP \texttt{:8080}; API và PostgreSQL không mở cổng ra host\\
+FastAPI + Pydantic v2 & REST API đọc \& Admin & Kiểm tra đầu vào chặt chẽ, chuẩn hóa lỗi và tự sinh OpenAPI v1 \cite{fastapi}\\
+PostgreSQL 16 + SQLAlchemy 2.0 & CSDL OLTP chính & MVCC ghi đồng thời với Admin; phân vùng năm \texttt{RANGE}; tương thích Amazon RDS\\
+Apache Parquet + PyArrow & Data Lake nén Snappy & Lưu trữ cột phân vùng Hive sẵn sàng cho Athena/Spark/SageMaker; xuất tải trực tiếp\\
+Joblib / scikit-learn & Dự báo \texttt{CODMn} (CNEMC) & Tính toán ngoại tuyến trong ETL, không nạp mô hình theo từng HTTP request\\
+Leaflet + ECharts + Esri & SPA bản đồ và biểu đồ & Không bước build Node; nền Esri World Topo hỗ trợ nhãn Hoàng Sa/Trường Sa\\
+\bottomrule
+\end{tabularx}
+\end{table}

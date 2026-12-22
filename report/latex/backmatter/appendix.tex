@@ -2,6 +2,12 @@
 \chapter{PHƯƠNG ÁN AWS Ở TRẠNG THÁI THIẾT KẾ}
 \label{app:aws-design}
 
-\texttt{docs/aws} mô tả phương án tương lai gồm S3, CloudFront, API Gateway, Cognito, ECS Fargate, SageMaker, Step Functions, EventBridge, CloudWatch, backup và DR. ROADMAP ghi A2–A18 là todo; không có Terraform hoặc log triển khai trong workspace. Sơ đồ và ước tính chi phí trong nhóm tài liệu này là thiết kế/ước lượng, không phải tài nguyên hoặc hóa đơn thực tế.
+Thư mục \texttt{docs/aws/} mô tả phương án triển khai mục tiêu trên AWS gồm S3, CloudFront, API Gateway, Cognito, ECS Fargate, SageMaker, Step Functions, EventBridge, CloudWatch, backup và DR. Sau nâng cấp tại commit \texttt{dbc0412}, nhóm bổ sung hai tài liệu thiết kế kiến trúc lai Cloud-Native trong \texttt{docs/aws/rds-parquet-migration.md} và \texttt{docs/aws/handoff-deploy-guide.md} \cite{waterdash}:
 
-Các dịch vụ trên không thuộc hệ thống đang vận hành được xác minh. Việc chuyển sang AWS cần quyền truy cập phù hợp, kiểm soát ngân sách, xác minh bảo mật và lưu bằng chứng triển khai trước khi báo cáo trạng thái thực hiện.
+\begin{itemize}
+\item \textbf{Amazon RDS PostgreSQL 16 (tầng OLTP):} Tài liệu thiết kế khai báo instance \texttt{db.t4g.micro} (lưu trữ mã hóa \texttt{gp3} 20 GB, \texttt{PubliclyAccessible: false}, lưu giữ sao lưu 7 ngày), đặt sau Security Group chỉ mở cổng TCP \texttt{5432} cho ECS Task và quản lý chuỗi kết nối \texttt{WATERDASH\_DATABASE\_URL} cùng \texttt{WATERDASH\_ADMIN\_TOKEN} bằng AWS Secrets Manager, thay thế hoàn toàn mô hình init-container tải SQLite từ S3.
+\item \textbf{Amazon S3 + AWS Glue Data Catalog + Amazon Athena (tầng Data Lake):} Khi đặt \texttt{WATERDASH\_PARQUET\_S3\_BUCKET}, \texttt{api} và tác vụ \texttt{refresh} (\texttt{load\_vn\_hcmc --download}) đẩy tệp Snappy Parquet theo cấu trúc Hive lên \texttt{s3://<bucket>/parquet/dataset\_id=<id>/year=<YYYY>/}. Thiết kế đính kèm khai báo \texttt{AWS::Glue::Database} (\texttt{waterdash\_lake}) và \texttt{AWS::Glue::Table} (\texttt{measurements\_parquet}) kết hợp lệnh \texttt{MSCK REPAIR TABLE} để truy vấn serverless trên Amazon Athena hoặc nạp huấn luyện vào SageMaker.
+\item \textbf{CloudFront Cache Behavior cho Admin API:} Hướng dẫn bàn giao chỉ rõ cần đặt rule \nolinkurl{/api/v1/admin/*} trước \nolinkurl{/api/*} với \texttt{AllowedMethods} gồm \texttt{PUT}, \texttt{POST}, \texttt{PATCH}, \texttt{DELETE}, áp dụng chính sách \nolinkurl{Managed-CachingDisabled} và \nolinkurl{Managed-AllViewerExceptHostHeader} để không làm mất header \nolinkurl{X-Admin-Token} và luồng upload multipart.
+\end{itemize}
+
+\texttt{docs/ROADMAP.md} hiện vẫn đánh dấu các hạng mục hạ tầng AWS (\texttt{A2}--\texttt{A18}) ở trạng thái \texttt{todo} và không có tệp Terraform hay log triển khai AWS trong repository này. Vì vậy toàn bộ sơ đồ, snippet CloudFormation/SAM và ước tính trong phụ lục này chỉ đại diện cho thiết kế (\emph{Designed / Planned}), không phản ánh tài nguyên hay hóa đơn AWS đang vận hành tại workspace.

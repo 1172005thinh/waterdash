@@ -1,46 +1,48 @@
 # Bảng truy xuất số liệu và trạng thái xác minh
 
-Ngày khảo sát: 11/12/2026. Bảng này là ghi chú kiểm soát nội bộ dùng để rà soát báo cáo; các thông số cấu hình được phân biệt với kết quả đo.
+Ngày khảo sát: 22/12/2026 (cập nhật sau merge commit `dbc0412` / PR #8 `feat/postgres-parquet-vnwqi-admin`). Bảng này là ghi chú kiểm soát nội bộ dùng để rà soát báo cáo; các thông số cấu hình được phân biệt với kết quả đo.
 
 | Nội dung | Giá trị | Đơn vị | Nguồn | Trạng thái xác minh |
 |---|---:|---|---|---|
-| Kích thước `weekly.csv` | 28,632,561 | byte | `data/raw/weekly.csv`; file stat | Đã kiểm tra tại workspace |
-| MD5 `weekly.csv` | `e5359de0f0ba74b9e684b74205b6ad97` | checksum | `Get-FileHash`; `data/README.md` | Khớp |
-| Số điểm quan trắc | 149 | site | `data/README.md`; `metrics.json` | Được tài liệu và artifact hỗ trợ |
-| Số dòng nguồn đầy đủ | 217,751 | row | `data/README.md` | Tài liệu project; không tự tính lại trong lượt này |
-| Giai đoạn dữ liệu | 2007-10-29 – 2018-12-24 | ngày | `data/README.md`; artifact metrics | Được tài liệu/artifact hỗ trợ |
-| ML input rows | 54,697 | row | `ml/artifacts/metrics.json` | Artifact thực nghiệm hiện có |
-| ML supervised examples | 49,148 | example | `ml/artifacts/metrics.json` | Artifact thực nghiệm hiện có |
-| Tập test mô hình | 8,984 | example | `metrics.json` → `test.selected_model.n` | Đã đọc metrics |
-| Mẫu so sánh với persistence | 8,946 | example | `metrics.json` → common model/persistence | Đã đọc metrics |
-| MAE mô hình trên mẫu so sánh | 0.5793075 | mg/L | `metrics.json` → `selected_model_where_persistence_available.mae` | Đã đọc metrics |
-| MAE persistence baseline | 0.5889112 | mg/L | `metrics.json` → `persistence_baseline.mae` | Đã đọc metrics |
-| RMSE mô hình trên mẫu so sánh | 1.0521141 | mg/L | `metrics.json` → `selected_model_where_persistence_available.rmse` | Đã đọc metrics |
-| RMSE persistence baseline | 1.0843273 | mg/L | `metrics.json` → `persistence_baseline.rmse` | Đã đọc metrics |
-| Model test R², mẫu so sánh | 0.8393597 | không đơn vị | `metrics.json` → `selected_model_where_persistence_available.r2` | Đã đọc metrics |
-| Persistence test R² | 0.8293723 | không đơn vị | `metrics.json` → `persistence_baseline.r2` | Đã đọc metrics |
-| Model horizon | 7 | ngày | `metrics.json`; `ml/forecasting.py` | Artifact hiện có |
-| Tập test đến | 2018-12-24 | ngày | `metrics.json` → `split_dates.test_end` | Artifact hiện có |
-| Forecast artifact output rows | 149 | row | `ml/artifacts/forecasts.csv` | Đếm dòng CSV tại workspace |
-| Giá trị nội suy | 28,065 | cell | `docs/imputation.md` | Báo cáo của pipeline; không chạy ETL lại |
-| Tỷ lệ ô trống được điền | 37.0 | % | `docs/imputation.md` | Báo cáo của pipeline |
-| Ngưỡng khoảng nội suy | ≤ 4 | tuần | `backend/app/domain/imputation.py`; `docs/imputation.md` | Mã và tài liệu đồng nhất |
-| Nginx API rate | 20 | request/giây/IP | `deploy/nginx/default.conf` | Thông số cấu hình; không phải tải đã đo |
-| Nginx burst | 40 | request | `deploy/nginx/default.conf` | Thông số cấu hình; không phải tải đã đo |
-| Nginx upstream timeout | 60 | giây | `deploy/nginx/default.conf` | Thông số cấu hình |
-| Public host port | 8080 → 80 | TCP port | `deploy/docker-compose.yml` | Thông số cấu hình |
-| API internal port | 8000 | TCP port | `deploy/docker-compose.yml`; `deploy/docker/Dockerfile` | Thông số cấu hình |
-| Docker API base | Python 3.11 slim | image tag | `deploy/docker/Dockerfile` | Thông số cấu hình |
-| Web image | nginx:1.27-alpine | image tag | `deploy/docker-compose.yml` | Thông số cấu hình |
-| CPU/RAM host | Chưa có số liệu | — | Không thấy trong workspace | Unverified; không đưa giá trị cụ thể vào báo cáo |
-| API latency / throughput | Chưa đo | ms / req/s | Không thấy benchmark hoặc log | Unverified; không suy đoán |
-| Concurrent users / error rate | Chưa đo | user / % | Không thấy load test | Unverified |
-| Cost / availability | Chưa có số liệu thực tế | USD / % | Không có hóa đơn/monitoring | Unverified |
-| AWS resources | Chưa triển khai | — | `docs/ROADMAP.md` A2–A18 todo; không có Terraform | Designed / Planned |
-| CI/CD | Chưa có workflow | — | ROADMAP B7 todo; không có `.github/workflows` | Planned |
-| Docker Compose syntax | Hợp lệ | — | `docker compose -f deploy/docker-compose.yml config --quiet` | Kiểm tra thành công; chưa khởi chạy container |
-| Pytest | Không chạy trong lượt này | — | Có source trong `tests/`, không có log gần đây | Chưa xác minh kết quả pass |
-| Triển khai hungthinhcloud | Chưa xác minh | — | Thiếu OS, URL/endpoint, log hoặc ảnh triển khai | Unverified |
-| Giấy phép dataset | Chưa nêu trên Figshare theo `data/README.md` | — | Ghi chú dataset, kiểm tra API ngày 2026-12-10 theo repo | Cần xác nhận trước khi công khai |
+| Tập dữ liệu mặc định (VN) | `vn-hcmc-2013-2024` | dataset | `backend/app/domain/dataset.py`; Zenodo `10.5281/zenodo.23800911` | Đã tải và xác minh |
+| Dung lượng gói Zenodo HCMC | 365,014 | byte | `data/raw/vn_hcmc_2013_2024/CWPI_HCMC_2013-2024_data.zip` | Đã kiểm tra tại workspace |
+| MD5 `CWPI_HCMC_2013-2024_data.zip` | `86b9b2659d579707ceeb73ba2ff6381d` | checksum | `Get-FileHash`; `backend/app/domain/dataset.py` | Khớp |
+| MD5 `data_CWPI.csv` | `f2e550396390a5f79a84250d62d6e8b2` | checksum | Output ETL `load_vn_hcmc` (22/12/2026) | Đã kiểm tra khi chạy ETL |
+| Số trạm quan trắc HCMC | 47 | trạm | `load_vn_hcmc`; `GET /api/v1/overview` | Đã chạy thực nghiệm |
+| Số bản ghi đo HCMC | 25,536 | row | `load_vn_hcmc` (`25,406` `ok`, `130` `suspect`, `0` `invalid`) | Đã chạy thực nghiệm |
+| Giai đoạn dữ liệu HCMC | 2013-01-01 – 2024-12-01 | ngày (tháng) | `load_vn_hcmc`; 7 chỉ báo (`pH`, `DO`, `COD`, `NH4N`, `NO2N`, `TSS`, `Coliform`) | Đã chạy thực nghiệm |
+| Tỷ lệ đạt mức trung bình trở lên (`vn_wqi`, HCMC) | 80.9 | % | `GET /api/v1/overview` (`very_good=6`, `good=12`, `medium=20`, `poor=9`) | Đã kiểm tra qua API |
+| Phân vùng Parquet HCMC | 12 | file | `/data/parquet/dataset_id=vn-hcmc-2013-2024/year=2013..2024` | Đã tạo khi chạy ETL |
+| Giấy phép tập dữ liệu HCMC | `CC-BY-4.0` | license | Zenodo record `23800911`; `dataset.py` | Đã xác nhận (giữ trích dẫn BREM) |
+| Kích thước `weekly.csv` (CNEMC) | 28,632,561 | byte | `data/raw/weekly.csv`; file stat | Đã kiểm tra tại workspace |
+| MD5 `weekly.csv` (CNEMC) | `e5359de0f0ba74b9e684b74205b6ad97` | checksum | `Get-FileHash`; `data/README.md` | Khớp |
+| Số điểm quan trắc CNEMC | 149 | site | `load_weekly` (22/12/2026); `data/README.md`; `metrics.json` | Đã chạy thực nghiệm |
+| Số bản ghi đo CNEMC | 217,751 | row | `load_weekly` (`217,490` `ok`, `248` `suspect`, `13` `invalid`) | Đã chạy thực nghiệm |
+| Giá trị nội suy CNEMC | 28,065 | cell | `load_weekly` (`CODMn=7006`, `DO=7048`, `NH4N=7046`, `pH=6965`); `docs/imputation.md` | Đã chạy thực nghiệm |
+| Tỷ lệ ô trống được điền (CNEMC) | 37.0 | % | `docs/imputation.md` | Tài liệu thực nghiệm nội suy |
+| Ngưỡng khoảng nội suy | <= 4 | tuần | `backend/app/domain/imputation.py`; `docs/imputation.md` | Mã và tài liệu đồng nhất |
+| Phân vùng Parquet CNEMC | 13 | file | `load_weekly` (`12` năm `2007..2018` + `imputed.parquet`) | Đã tạo khi chạy ETL |
+| Giai đoạn dữ liệu CNEMC | 2007-10-29 – 2018-12-24 | ngày | `data/README.md`; `load_weekly`; artifact metrics | Đã chạy thực nghiệm |
+| ML input rows / supervised examples | 54,697 / 49,148 | row / example | `ml/artifacts/metrics.json` | Artifact thực nghiệm hiện có |
+| Tập test mô hình / mẫu so sánh | 8,984 / 8,946 | example | `metrics.json` → `test` | Đã đọc metrics |
+| MAE mô hình vs persistence (mẫu so sánh) | 0.5793 vs 0.5889 | mg/L | `metrics.json` → `selected_model_where_persistence_available` / `persistence_baseline` | Đã đọc metrics |
+| RMSE mô hình vs persistence (mẫu so sánh) | 1.0521 vs 1.0843 | mg/L | `metrics.json` → `test` | Đã đọc metrics |
+| R² mô hình vs persistence (mẫu so sánh) | 0.8394 vs 0.8294 | không đơn vị | `metrics.json` → `test` | Đã đọc metrics |
+| Model horizon & forecast rows | 7 ngày / 149 rows | ngày / row | `metrics.json`; `load_weekly` (`gradient_boosting_residual`, chỉ `CODMn`) | Đã chạy thực nghiệm |
+| Giấy phép tập dữ liệu CNEMC | Chưa nêu trên Figshare | — | `data/README.md`; `dataset.py` (kiểm tra 10/12/2026) | Cần xác nhận trước khi công khai |
+| CSDL chính & phân vùng | PostgreSQL 16 (`postgres:16-alpine`), 9 bảng (7 bảng gắn `dataset_id`, 2 bảng toàn cục `cleaning_rule_sets` & `app_settings`), 22 phân vùng | table / partition | `backend/app/db.py` (`measurements_y2007`..`y2027` + `measurements_default`) | Đã kiểm chứng trên container |
+| Pool kết nối PostgreSQL | `pool_size=5`, `max_overflow=10`, `pool_pre_ping=True`, `pool_recycle=1800` | config | `backend/app/db.py` | Thông số cấu hình |
+| Apache Parquet data lake | Hive `dataset_id=<id>/year=<YYYY>/measurements.parquet` (nén Snappy) | format | `backend/app/domain/parquet_store.py`; `pyarrow` | Đã tạo & kiểm chứng cục bộ |
+| Tiêu chuẩn đánh giá | `VN_WQI` (QĐ 1460/QĐ-TCMT), `AWQI` (QCVN 08:2023/BTNMT), `GB 3838-2002` | standard | `backend/app/domain/standards/` | Implemented & tested |
+| Endpoint Admin & giới hạn upload | 10 endpoint `/api/v1/admin/*`; max upload `25` MB (Nginx `30m`) | endpoint / MB | `backend/app/api/v1/routers/admin.py`; `auth.py`; `default.conf` | Kiểm chứng `401`/`200` cục bộ |
+| Bản đồ nền giao diện | Esri World Topo Map + nhãn Biển Đông / Hoàng Sa / Trường Sa | basemap | `web/js/views/overview.js` | Đã xác minh trong mã & UI |
+| Kiểm thử `pytest` trên PostgreSQL 16 | 205 passed, 5 warnings (0 failed, 10.13s) | test | `docker compose --profile test run --rm test pytest -q` (22/12/2026) | Kiểm chứng trực tiếp |
+| Kiểm tra tĩnh `ruff check` | All checks passed | lint | `docker compose --profile test run --rm test ruff check backend tests/backend` | Kiểm chứng trực tiếp |
+| Cú pháp & chạy thử Docker Compose | Hợp lệ; `postgres` + `api` + `web` healthy trên `:8080` | stack | `docker compose config --quiet`; `up -d`; smoke test API | Kiểm chứng cục bộ (không phải server thật) |
+| Nginx rate limit / timeout / ports | 20 r/s/IP, burst 40, nodelay; 60s; `web :8080→:80`, `api :8000` nội bộ | config | `deploy/nginx/default.conf`; `deploy/docker-compose.yml` | Thông số cấu hình; chưa đo tải |
+| CPU/RAM, latency, throughput, error rate, chi phí | Chưa có số liệu đo | — | Không có benchmark/monitoring trong workspace | Unverified; không suy đoán |
+| Triển khai `hungthinhcloud` & TLS public | Chưa xác minh | — | Thiếu OS, URL, chứng chỉ, log triển khai thật | Unverified |
+| Hạ tầng AWS (RDS PG16, S3 Parquet, Glue/Athena, CloudFront, ECS, SageMaker) | Thiết kế / tài liệu bàn giao | — | `docs/aws/rds-parquet-migration.md`; `handoff-deploy-guide.md`; `ROADMAP.md` (`A2`–`A18` todo) | Designed / Planned (chưa có IaC/log trong repo) |
+| CI/CD | Chưa có workflow | — | `docs/ROADMAP.md` `B7` todo; không có `.github/workflows` | Planned |
 
-Không đưa vào báo cáo số CPU, RAM, latency, throughput, số người dùng đồng thời, chi phí AWS, availability hay error rate vì không có kết quả đo trong workspace. Các con số rate-limit/port/image là cấu hình, không được diễn giải thành hiệu năng thực tế.
+Không đưa vào báo cáo số CPU, RAM, latency, throughput, số người dùng đồng thời, chi phí AWS, availability hay error rate vì không có kết quả đo trong workspace. Các thông số cấu hình được phân biệt rõ với kết quả kiểm thử cục bộ trên Docker Compose.

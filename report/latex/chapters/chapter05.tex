@@ -1,54 +1,77 @@
 \chapter{KIỂM THỬ VÀ ĐÁNH GIÁ}
 
 \section{Dữ liệu và thực nghiệm mô hình}
-File \texttt{weekly.csv} có dung lượng 28,632,561 byte; MD5 đo tại khảo sát là \nolinkurl{e5359de0f0ba74b9e684b74205b6ad97}, khớp \texttt{data/README.md}. README ghi 149 site và 217,751 dòng toàn file. Metrics ghi 54,697 hàng panel chỉ báo tuần và 49,148 ví dụ supervised; đây là phạm vi lọc khác nhau.
+\subsection{Bộ dữ liệu mặc định phía Bắc TP.HCM (\texttt{vn-hcmc-2013-2024})}
+Gói nén \nolinkurl{CWPI_HCMC_2013-2024_data.zip} có dung lượng 365,014 byte, MD5 đo tại workspace là \nolinkurl{86b9b2659d579707ceeb73ba2ff6381d}, khớp cấu hình trong \texttt{dataset.py} và phát hành theo giấy phép \texttt{CC-BY-4.0} trên Zenodo (giữ nguyên trích dẫn BREM) \cite{zenodo-hcmc}. Khi chạy \texttt{load\_vn\_hcmc} vào PostgreSQL 16 (22/12/2026), tệp \texttt{data\_CWPI.csv} ghi nhận MD5 \nolinkurl{f2e550396390a5f79a84250d62d6e8b2}, nạp thành công 47 trạm quan trắc với 25,536 bản ghi đo (25,406 \texttt{ok}, 130 \texttt{suspect}, 0 \texttt{invalid}) trong giai đoạn 01/01/2013--01/12/2024 và sinh 12 tệp Parquet phân vùng năm (2013--2024). Theo kết quả \texttt{GET /api/v1/overview} tại mốc \texttt{as\_of = 2024-12-01} bằng chuẩn \texttt{VN\_WQI}, toàn bộ 47 trạm đang hoạt động với tỷ lệ đạt từ mức Trung bình trở lên là 80.9\% (6 trạm \emph{Rất tốt}, 12 \emph{Tốt}, 20 \emph{Trung bình}, 9 \emph{Xấu}, 0 \emph{Kém}/\emph{Ô nhiễm rất nặng}).
 
-Tài liệu dự án ghi nguồn Figshare chưa nêu giấy phép dữ liệu. Nhóm cần xác nhận quyền sử dụng trước khi công khai dashboard; báo cáo giữ lại trích dẫn dataset và không suy diễn license \cite{figshare,waterdash}.
+\subsection{Bộ dữ liệu CNEMC (\texttt{cnemc-weekly}) và thực nghiệm mô hình CODMn}
+Tệp \texttt{weekly.csv} có dung lượng 28,632,561 byte, MD5 là \nolinkurl{e5359de0f0ba74b9e684b74205b6ad97} \cite{figshare,waterdash}. Khi chạy \texttt{load\_weekly} vào PostgreSQL 16, hệ thống nạp 149 điểm quan trắc (29/10/2007--24/12/2018), 217,751 bản ghi đo (217,490 \texttt{ok}, 248 \texttt{suspect}, 13 \texttt{invalid}: 11 \texttt{DO}, 1 \texttt{NH4N}, 1 \texttt{pH}), 28,065 giá trị nội suy, 149 dự báo \texttt{CODMn} và 13 tệp Parquet (12 năm 2007--2018 + \texttt{imputed.parquet}). Tài liệu dự án lưu ý nguồn Figshare chưa công bố giấy phép rõ ràng nên cần xác nhận trước khi mở dashboard công cộng.
 
-Metrics ghi mô hình CODMn với horizon 7 ngày, 149 sites, mô hình \nolinkurl{gradient_boosting_residual}, chiến lược \nolinkurl{persistence_residual} và dữ liệu test đến 24/12/2018. MAE/RMSE có đơn vị mg/L; R² không đơn vị. Đây là đánh giá offline, không phải đo độ trễ/throughput của API hoặc Cloud.
+Trong \texttt{ml/artifacts/metrics.json}, mô hình \texttt{CODMn} (horizon 7 ngày, 149 điểm, thuật toán \nolinkurl{gradient_boosting_residual}, chiến lược \nolinkurl{persistence_residual}, 54,697 hàng panel, 49,148 mẫu supervised, tập test đến 24/12/2018) đạt kết quả đánh giá offline như Bảng~\ref{tab:codmn-metrics}.
 
 \begin{table}[htbp]
 \centering
 \small
-\caption{Kết quả CODMn; baseline được so sánh trên các dòng có lag-1}
+\caption{Kết quả CODMn trong \texttt{ml/artifacts/metrics.json}; so sánh baseline trên dòng có lag-1}\label{tab:codmn-metrics}
 \begin{tabularx}{\textwidth}{L r r r r}
 \toprule
 \textbf{Kết quả test} & \textbf{n} & \textbf{MAE (mg/L)} & \textbf{RMSE (mg/L)} & \textbf{R²}\\
 \midrule
-Mô hình, toàn test & 8,984 & 0.5837 & 1.0659 & 0.8356\\
+Mô hình, toàn tập test & 8,984 & 0.5837 & 1.0659 & 0.8356\\
 Mô hình, mẫu so sánh & 8,946 & 0.5793 & 1.0521 & 0.8394\\
 Persistence baseline & 8,946 & 0.5889 & 1.0843 & 0.8294\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Trên 8,946 trường hợp so sánh được, mô hình giảm MAE từ 0.5889 xuống 0.5793 mg/L (xấp xỉ 1.6\%) và RMSE từ 1.0843 xuống 1.0521 mg/L. Mức chênh lệch nhỏ, chỉ mô tả tập test lịch sử; không chứng minh ưu thế vận hành hoặc khả năng khái quát ngoài giai đoạn được đánh giá.
+Trên 8,946 trường hợp so sánh được, mô hình giảm MAE từ 0.5889 xuống 0.5793 mg/L (khoảng 1.6\%) và RMSE từ 1.0843 xuống 1.0521 mg/L. Đây là kết quả mô hình ngoại tuyến trên tập lịch sử CNEMC, không phải số đo độ trễ hay thông lượng của API/Cloud.
 
 \section{Kết quả nội suy}
-\texttt{docs/imputation.md} ghi nhận 28,065 giá trị được điền, tương đương 37.0\% ô trống được xét; linear được chọn cho cả bốn chỉ báo sau masked evaluation. Trong gap 1–4 tuần, MAE linear thấp hơn LOCF khoảng 21–28\% tùy chỉ báo/gap. Gap dài hơn 4 tuần và outage ở biên chuỗi vẫn để trống. Đây là đánh giá xử lý dữ liệu, không phải benchmark Cloud.
+Trên tập \texttt{cnemc-weekly}, \texttt{load\_weekly} và \texttt{docs/imputation.md} xác nhận đã điền 28,065 ô trống (\texttt{CODMn}: 7,006; \texttt{DO}: 7,048; \texttt{NH4N}: 7,046; \texttt{pH}: 6,965), tương đương 37.0\% ô trống được xét bằng phương pháp \texttt{linear} cho cả bốn chỉ báo. Trong ngưỡng 1--4 tuần, MAE của \texttt{linear} thấp hơn LOCF khoảng 21--28\% tùy chỉ báo/khoảng trống; các khoảng trống $> 4$ tuần và biên chuỗi tiếp tục được giữ nguyên là \texttt{missing}.
 
-\section{Kiểm thử phần mềm và triển khai}
-Repository có tests cho API, ETL, phân lớp, nội suy, forecast, CSV export và ML. Không thấy log pytest/CI gần đây nên không xác nhận số lượng test đạt. Trong khảo sát này, \texttt{docker compose config --quiet} kết thúc thành công và checksum CSV được xác nhận. Không chạy test suite hay benchmark tải.
+\section{Kiểm thử phần mềm và triển khai cục bộ}
+Vào ngày 22/12/2026, nhóm đã build lại các Docker image ở commit \texttt{dbc0412} và chạy kiểm thử trực tiếp trên container \texttt{postgres:16-alpine}:
+\begin{itemize}
+\item \textbf{Kiểm tra cấu hình và phân tích tĩnh:} Lệnh \texttt{docker compose -f} \nolinkurl{deploy/docker-compose.yml} \texttt{config --quiet} thành công; \texttt{ruff check backend} \nolinkurl{tests/backend} trả về \emph{All checks passed!}.
+\item \textbf{Bộ kiểm thử \texttt{pytest} trên PostgreSQL 16:} Lệnh \texttt{docker compose --profile test run --rm test pytest -q} chạy đạt \textbf{205 passed, 0 failed} (kèm 5 cảnh báo deprecation không gây lỗi của \texttt{starlette.testclient} và \texttt{dt.dayofweek}) trong 10.13 giây, bao gồm các bộ test cho phân vùng PostgreSQL, \texttt{VN\_WQI}, \texttt{AWQI}, \texttt{GB 3838-2002}, Apache Parquet, Admin CSV cleaning/ingest/auth và xuất dữ liệu.
+\item \textbf{Chạy thử stack \texttt{postgres + api + web} tại \texttt{:8080}:} Cả ba container khởi động ở trạng thái \emph{healthy}. Kiểm tra nhanh các endpoint cho kết quả \nolinkurl{/api/v1/health} trả \nolinkurl{database="ok"}, \nolinkurl{/api/v1/config} xác nhận \nolinkurl{active_dataset_id="vn-hcmc-2013-2024"}, \nolinkurl{active_standard="vn_wqi"}, \nolinkurl{database_backend="postgresql"} và \nolinkurl{parquet_enabled=true}, \nolinkurl{/api/v1/dataset} xác nhận \nolinkurl{doi="10.5281/zenodo.23800911"} cùng \nolinkurl{parquet_available=true}, \nolinkurl{/api/v1/overview} xác nhận 47/47 trạm hoạt động và 80.9\% đạt mức Trung bình trở lên, còn \nolinkurl{/api/v1/admin/ping} trả mã \texttt{401} khi thiếu token và \texttt{200} khi cung cấp token hợp lệ.
+\end{itemize}
 
 \begin{table}[htbp]
 \centering
 \small
-\caption{Bằng chứng kiểm thử và vận hành có trong workspace}
-\begin{tabularx}{\textwidth}{p{0.16\textwidth}p{0.30\textwidth}L}
+\caption{Bằng chứng kiểm thử và vận hành tại workspace (22/12/2026)}\label{tab:test-evidence}
+\begin{tabularx}{\textwidth}{p{0.20\textwidth}p{0.34\textwidth}L}
 \toprule
-\textbf{Hạng mục} & \textbf{Bằng chứng} & \textbf{Kết luận}\\
+\textbf{Hạng mục} & \textbf{Bằng chứng thực nghiệm} & \textbf{Kết luận}\\
 \midrule
-Compose & \texttt{docker compose config --quiet} & YAML hợp lệ; chưa khởi động stack\\
-Dữ liệu & MD5 weekly.csv & Khớp checksum tài liệu\\
-Tests & source \texttt{tests/} & Có test code; chưa xác nhận pass\\
-Server deployment & không có log/ảnh & hungthinhcloud chưa được xác minh\\
-Load test & không có kết quả & Không báo latency, throughput, concurrency, error rate\\
-Resource/cost & không có metric/hóa đơn & Không nêu CPU, RAM, availability hay chi phí thực\\
+Compose \& Lint & \texttt{docker compose config --quiet}; \texttt{ruff check backend} \nolinkurl{tests/backend} & YAML hợp lệ; đạt chuẩn tĩnh\\
+Kiểm thử PG16 & \texttt{docker compose --profile test run --rm test pytest -q} & \textbf{205 passed}, 0 failed trong 10.13s\\
+ETL HCMC \& CNEMC & \texttt{load\_vn\_hcmc --download}; \texttt{load\_weekly} & Nạp thành công 47 trạm (12 Parquet) và 149 trạm (13 Parquet)\\
+Smoke test HTTP & \texttt{/health}, \texttt{/config}, \texttt{/overview}, \texttt{/dataset}, \texttt{/admin/ping} & PostgreSQL hoạt động, \texttt{VN\_WQI} 80.9\%, Parquet ready, Admin 401/200\\
+Server \texttt{hungthinhcloud} & Không có log triển khai hoặc chứng chỉ TLS trong repo & Trạng thái server thật vẫn \emph{Unverified}\\
+Load test & Không có kịch bản đo tải hay số liệu độ trễ/CPU/RAM & Không báo cáo latency, throughput, concurrency hay chi phí thực\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \section{Đánh giá kiến trúc}
-Ưu điểm: triển khai gọn; web/API tách biệt; database chỉ đọc ở API; ETL thay DB nguyên tử; target Docker riêng; healthcheck và rate limit được khai báo; dữ liệu nội suy tách khỏi quan trắc thật.
+\begin{table}[htbp]
+\centering
+\small
+\caption{So sánh kiến trúc lưu trữ và vận hành trước và sau nâng cấp}\label{tab:sqlite-vs-pg}
+\begin{tabularx}{\textwidth}{p{0.21\textwidth}p{0.34\textwidth}L}
+\toprule
+\textbf{Tiêu chí} & \textbf{Kiến trúc cũ (SQLite)} & \textbf{Kiến trúc hiện tại (PostgreSQL 16 + Parquet)}\\
+\midrule
+Ghi đồng thời & Khóa toàn file khi ETL; API mở \texttt{mode=ro} & MVCC mức dòng + Connection Pool; Admin upload song song với luồng đọc\\
+Mở rộng thời gian & 1 tệp đơn SQLite & \texttt{PARTITION BY RANGE (date)} (22 phân vùng) + Hive Parquet nén Snappy\\
+Đa chuẩn \& Dữ liệu & 1 tập CNEMC; chỉ có GB 3838-2002 & Đa tập dữ liệu; mặc định HCMC \texttt{CC-BY-4.0}; \texttt{VN\_WQI}, \texttt{AWQI} và \texttt{GB 3838-2002}\\
+Xuất \& Phân tích Big Data & Chỉ xuất CSV từng trạm & Xuất CSV an toàn + Snappy Parquet; đồng bộ S3 tùy chọn cho Glue/Athena\\
+\bottomrule
+\end{tabularx}
+\end{table}
 
-Giới hạn: một host và một SQLite file là điểm lỗi đơn; không có autoscaling, load balancing hay backup hiện thực; cấu hình HTTP mặc định; thiếu auth, CI/CD và giám sát tập trung; chưa đo tải/tài nguyên. Bằng chứng hiện tại cho thấy thực hành container trên hạ tầng nhóm quản lý, chưa đủ để gọi hệ thống cloud-native hoặc có HA đa vùng.
+\textbf{Ưu điểm:} Kiến trúc lai tách bạch luồng phục vụ OLTP trên PostgreSQL 16 và luồng phân tích dạng cột Parquet; chuẩn hóa ba quy chuẩn Việt Nam/Trung Quốc; cung cấp Admin 4 bước làm sạch CSV an toàn có bảo vệ token; và đã vượt qua 205 bài kiểm thử trên PostgreSQL 16 thật.
+
+\textbf{Giới hạn:} Triển khai Compose cục bộ vẫn là một host đơn (chưa có HA, replica hay auto-scaling); xác thực Admin chỉ mới dùng một shared token; thiếu quy trình sao lưu PostgreSQL tự động, giám sát tập trung, CI/CD workflow (\texttt{B7}) và benchmark chịu tải. Do đó hệ thống đạt mức đóng gói container có kiểm chứng cục bộ, còn hạ tầng AWS quy mô sản xuất vẫn ở giai đoạn thiết kế.

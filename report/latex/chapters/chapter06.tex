@@ -1,19 +1,18 @@
 \chapter{KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}
 
 \section{Kết luận}
-Waterdash hiện thực frontend tĩnh, Nginx reverse proxy, FastAPI và SQLite qua Docker Compose. ETL xử lý dữ liệu tuần, làm sạch, nội suy gap ngắn, tùy chọn dự báo CODMn rồi xuất DB dẫn xuất để API đọc. Kiến trúc giảm số thành phần vận hành, phù hợp ứng dụng học tập chạy trên một host.
+Phiên bản nâng cấp của \texttt{waterdash} hoàn thiện quá trình chuyển đổi từ SQLite đơn lẻ sang kiến trúc lai gồm PostgreSQL 16 phân vùng theo năm kết hợp kho dữ liệu dạng cột Apache Parquet (phân vùng Hive, nén Snappy). Hệ thống bổ sung bộ chuẩn Việt Nam (\texttt{VN\_WQI} theo Quyết định 1460/QĐ-TCMT và \texttt{AWQI} theo QCVN 08:2023/BTNMT) cùng bộ dữ liệu thực tế 47 trạm phía Bắc TP.HCM 2013--2024 (\texttt{CC-BY-4.0}), cổng quản trị 4 bước hỗ trợ làm sạch CSV tùy ý bảo vệ bằng token, và lớp bản đồ nền Esri World Topo Map chuẩn hóa địa danh Việt Nam.
 
-Workspace xác nhận mã nguồn, cấu hình, dữ liệu và artifact ML tồn tại; cấu hình Compose và checksum đã kiểm tra. Bằng chứng chưa xác nhận server thực tế, TLS đang chạy, load test, CI/CD, backup/restore, monitoring, AWS hay chi phí Cloud. Báo cáo phân biệt thiết kế với vận hành để không phóng đại mức độ triển khai.
+Kiểm chứng trực tiếp tại workspace ngày 22/12/2026 trên Docker Compose và \texttt{postgres:16-alpine} xác nhận cấu hình Compose hợp lệ, \texttt{ruff check} đạt, toàn bộ 205 bài kiểm thử \texttt{pytest} đều pass, hai pipeline ETL và các API đọc/Admin hoạt động đúng thiết kế. Các thành phần chưa có bằng chứng thực thi trong repo như máy chủ \texttt{hungthinhcloud}, HTTPS công khai, benchmark tải, CI/CD và hạ tầng AWS tiếp tục được phân loại tách bạch khỏi phần đã kiểm chứng.
 
 \section{Hướng phát triển}
 \begin{enumerate}
-\item Ghi nhận OS, Docker, firewall, domain và trạng thái HTTPS; lưu log triển khai có thể kiểm tra.
-\item Bổ sung xác thực phù hợp nếu mở dashboard công khai; xác nhận license dữ liệu trước khi phát hành.
-\item Thêm CI lint/test, lưu build artifact và quy trình rollback image.
-\item Thiết lập sao lưu SQLite, retention log và diễn tập restore.
-\item Đo latency, throughput, lỗi và concurrency bằng kịch bản lặp lại; ghi cấu hình phần cứng và image.
-\item Chỉ triển khai AWS khi có quyền truy cập và kiểm soát ngân sách; ghi nhận trạng thái từng dịch vụ.
+\item Ghi nhận đầy đủ thông số hệ điều hành, firewall, tên miền, chứng chỉ HTTPS/TLS và nhật ký triển khai thực tế nếu vận hành công khai trên máy chủ.
+\item Nâng cấp xác thực quản trị từ shared token sang cơ chế phân quyền đa người dùng (JWT/Cognito) và xác nhận giấy phép bộ dữ liệu CNEMC trước khi phát hành công cộng.
+\item Bổ sung GitHub Actions (hạng mục \texttt{B7}) tự động chạy \texttt{ruff}, \texttt{pytest} trên PostgreSQL 16 và kiểm tra bảo mật ở mọi Pull Request.
+\item Thiết lập sao lưu định kỳ cơ sở dữ liệu (\texttt{pg\_dump}/WAL), chính sách lưu giữ log và diễn tập khôi phục dữ liệu kết hợp đồng bộ Parquet lên Object Storage.
+\item Thực hiện kịch bản đo tải lặp lại (p95 latency, throughput, error rate, concurrency) và theo dõi CPU/RAM làm cơ sở cho quyết định mở rộng sang Amazon RDS, S3/Athena và ECS có kiểm soát ngân sách.
 \end{enumerate}
 
 \section{Thông tin nhóm cần bổ sung}
-Học kỳ/năm học và địa điểm không được cung cấp nên không đưa thông tin suy đoán lên bìa; chỉ bổ sung nếu biểu mẫu nộp bắt buộc. Nếu có bằng chứng triển khai trên hungthinhcloud, cập nhật ngày, trạng thái và log phù hợp. Không chuyển thông số cấu hình thành số đo thực nghiệm.
+Học kỳ/năm học và địa điểm thực hiện không được nêu cố định trong mẫu nên được giữ trung lập trên trang bìa để nhóm điền trước khi nộp bản in. Nếu nhóm cập nhật bằng chứng từ máy chủ \texttt{hungthinhcloud} hoặc môi trường đám mây, cần lưu kèm ngày kiểm tra, URL không chứa bí mật và log thực nghiệm thay vì đưa thông số cấu hình thành kết quả đo.

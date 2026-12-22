@@ -1,69 +1,95 @@
 \chapter{HIỆN THỰC VÀ TRIỂN KHAI CLOUD}
 
 \section{Container và cấu hình Compose}
-Dockerfile dùng \texttt{python:3.11-slim}, cài dependency, tạo user \texttt{waterdash}, copy backend và ml, khai báo health check rồi chạy Uvicorn. Target test thêm công cụ phát triển; target ml có entrypoint SageMaker; target api là backend runtime. Frontend dùng \texttt{nginx:1.27-alpine}, không có bước build Node.
+\texttt{Dockerfile} dựng trên \texttt{python:3.11-slim}, cài đặt toàn bộ dependency từ \nolinkurl{ml/requirements.txt} và \nolinkurl{backend/requirements.txt} (gồm \texttt{fastapi}, \texttt{sqlalchemy}, \texttt{psycopg[binary]}, \texttt{pyarrow}, \texttt{boto3}, \texttt{python-multipart}) ở stage nền \texttt{base}, rồi tách thành ba target: \texttt{test} (cài thêm công cụ phát triển và kiểm thử \texttt{pytest}, \texttt{ruff}, \texttt{coverage}, \texttt{httpx}), \texttt{api} (tạo và chuyển sang người dùng phi đặc quyền \texttt{waterdash}, khai báo health check \nolinkurl{/api/v1/health} và chạy Uvicorn) và \texttt{ml} (chứa entrypoint SageMaker). Giao diện \texttt{web/} dùng trực tiếp \texttt{nginx:1.27-alpine} và không cần bước build Node \cite{waterdash}.
 
-\imgfigure{03_deployment}{Sơ đồ ba service Compose; ETL và test chạy theo profile, không phải tiến trình thường trực.}{fig:deployment}
+\imgfigure{03_deployment}{Sơ đồ triển khai Docker Compose với PostgreSQL 16, API, Nginx và các profile one-shot.}{fig:deployment}
 
 \begin{table}[htbp]
 \centering
 \small
 \caption{Cấu hình các service trong Docker Compose}\label{tab:compose-services}
-\begin{tabularx}{\textwidth}{p{0.14\textwidth}p{0.34\textwidth}L}
+\begin{tabularx}{\textwidth}{p{0.18\textwidth}p{0.31\textwidth}L}
 \toprule
 \textbf{Service} & \textbf{Cấu hình} & \textbf{Dữ liệu và tiến trình}\\
 \midrule
-api & target api; Python 3.11; :8000 nội bộ & user \texttt{waterdash}; \texttt{cap\_drop ALL}; \texttt{no-new-privileges}; data/model :ro; \texttt{restart unless-stopped}\\
-web & \texttt{nginx:1.27-alpine}; host 8080 → :80 & web và Nginx config mount :ro; phụ thuộc API healthy\\
-etl & profile etl; target api & one-shot theo lệnh; mount data để ETL ghi\\
-test & profile test; target test & pytest theo lệnh; bind mount source vào \texttt{/app}\\
+\texttt{postgres} & \texttt{postgres:16-alpine}; :5432 nội bộ & Kiểm tra sẵn sàng \texttt{pg\_isready} mỗi 5s; volume bền vững \texttt{pgdata}; \texttt{restart unless-stopped}\\
+\texttt{api} & target \texttt{api}; Python 3.11; :8000 nội bộ & user \texttt{waterdash}; \texttt{cap\_drop ALL}; \texttt{no-new-privileges}; đợi \texttt{postgres} healthy; mount \texttt{parquet} (:rw) và \texttt{ml/artifacts} (:ro)\\
+\texttt{web} & \texttt{nginx:1.27-alpine}; host 8080 $\rightarrow$ :80 & \texttt{web/} và \texttt{nginx/default.conf} mount \texttt{:ro}; \texttt{client\_max\_body\_size 30m} cho \texttt{/api/}; đợi \texttt{api} healthy\\
+\texttt{etl} & profile \texttt{etl}; target \texttt{api} & one-shot theo lệnh; mount \texttt{data/}, \texttt{data/parquet/} và \texttt{ml/artifacts/} để nạp CSDL, dự báo và ghi Parquet\\
+\texttt{postgres-test} & profile \texttt{test}; \texttt{postgres:16-alpine} & CSDL \texttt{waterdash\_test} tách biệt phục vụ kiểm thử tích hợp\\
+\texttt{test} & profile \texttt{test}; target \texttt{test} & chạy \texttt{pytest} / \texttt{ruff} với biến \texttt{WATERDASH\_TEST\_DATABASE\_URL}\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \section{Luồng dữ liệu và ETL}
-Script tải dữ liệu từ Figshare và kiểm tra MD5. ETL kiểm tra cột cần thiết, ngày thứ Hai, kiểu số, tọa độ, khóa trùng và tính nhất quán tọa độ; sau đó gắn quality flag. Giá trị implausible bị đánh dấu invalid, giá trị làm sạch thành NULL nhưng \texttt{raw\_value} được giữ. Giá trị suspect được giữ và gắn cờ \cite{gb3838,waterdash}.
+Hệ thống triển khai hai pipeline ETL độc lập thông qua SQLAlchemy 2.0 Core và \texttt{PyArrow}:
+\begin{enumerate}
+\item \textbf{Pipeline Việt Nam (\texttt{download\_vn\_hcmc.py} và \texttt{load\_vn\_hcmc.py}):} Tải gói \nolinkurl{CWPI_HCMC_2013-2024_data.zip} từ Zenodo kèm kiểm tra MD5 (\nolinkurl{86b9b2659d579707ceeb73ba2ff6381d}) và kiểm tra đường dẫn giải nén chống ZipSlip. ETL hợp nhất dữ liệu 47 trạm và 7 chỉ báo (\texttt{pH}, \texttt{DO}, \texttt{COD}, \texttt{NH4N}, \texttt{NO2N}, \texttt{TSS}, \texttt{Coliform}), gắn cờ chất lượng (\texttt{ok}, \texttt{suspect}, \texttt{invalid}; đặt \texttt{value=NULL} cho giá trị invalid nhưng giữ \texttt{raw\_value}), nạp giao dịch nguyên tử vào PostgreSQL 16 với \texttt{cadence="monthly"}, đặt \texttt{vn-hcmc-2013-2024} làm mặc định theo chuẩn \texttt{VN\_WQI}, đồng thời ghi 12 phân vùng Parquet theo năm \cite{zenodo-hcmc,waterdash}.
+\item \textbf{Pipeline CNEMC (\texttt{download\_data.py} và \texttt{load\_weekly.py}):} Tải \texttt{weekly.csv} từ Figshare và đối chiếu MD5 (\nolinkurl{e5359de0f0ba74b9e684b74205b6ad97}), kiểm tra ngày thứ Hai, tọa độ nhất quán và làm sạch 4 chỉ báo (\texttt{CODMn}, \texttt{NH4N}, \texttt{DO}, \texttt{pH}) \cite{gb3838}. Sau đó chạy nội suy tuyến tính từng cặp \emph{site $\times$ indicator} cho khoảng trống tối đa 4 tuần có quan sát thật hai đầu (lưu bảng \texttt{imputed\_values}), tái sử dụng \texttt{ml/forecasting.py} dự báo \texttt{CODMn} nếu artifact mô hình hiện diện và xuất 13 tệp Parquet (12 năm + \texttt{imputed.parquet}) \cite{waterdash}.
+\end{enumerate}
 
-Nội suy xử lý riêng từng cặp site × indicator; chỉ lấp gap tối đa 4 tuần có quan sát thật ở cả hai đầu. Giá trị nội suy nằm trong bảng riêng. Nếu model artifact tồn tại, ETL tái sử dụng \texttt{ml/forecasting.py} để sinh dự báo CODMn; thiếu artifact thì bỏ qua. Database được ghi vào file tạm, commit, đóng kết nối, rồi thay file đích bằng \texttt{os.replace}.
+Nếu biến môi trường \texttt{WATERDASH\_PARQUET\_S3\_BUCKET} được cấu hình, mô-đun \texttt{parquet\_store.py} tự động xóa tiền tố cũ của \texttt{dataset\_id} và đồng bộ toàn bộ tệp Parquet lên Amazon S3 qua \texttt{boto3}.
 
-\imgfigure{04_data_flow}{Luồng dữ liệu từ nguồn, qua ETL và database tới API và trình duyệt.}{fig:data-flow}
-\imgfigure{05_request_workflow}{Luồng request online và nạp dữ liệu ngoại tuyến.}{fig:request-workflow}
+\imgfigure{04_data_flow}{Luồng dữ liệu từ nguồn Zenodo/Figshare/CSV Admin qua làm sạch, chuẩn hóa đến PostgreSQL 16 và Apache Parquet.}{fig:data-flow}
+\imgfigure{05_request_workflow}{Luồng xử lý request đọc chuẩn hóa và giao dịch ghi có xác thực Admin.}{fig:request-workflow}
 
-\section{API và dữ liệu}
-API v1 tổ chức endpoint theo resource, trả schema hóa và chuẩn hóa lỗi. Có endpoint overview, alerts, sites, measurements, CSV export, forecasts, imputation, indicators, dataset và health. API chỉ đọc; config đến từ biến \texttt{WATERDASH\_*} đọc qua pydantic-settings.
+\section{API đa tiêu chuẩn, cổng Admin và lưu trữ}
+Toàn bộ API phiên bản \texttt{v1} gắn tiền tố \texttt{/api/v1}, trả payload theo schema Pydantic v2 và chuẩn hóa phản hồi lỗi \texttt{\{"error": \{"code", "message", "details"\}\}}. Các tham số cấu hình đọc từ tiền tố biến môi trường \texttt{WATERDASH\_*} trong \texttt{backend/app/config.py}.
 
-Ở phía trình duyệt, trang HTML tải thư viện Leaflet và ECharts từ jsDelivr, font từ Google Fonts và bản đồ nền từ dịch vụ tile của OpenStreetMap \cite{waterdash}. Đây là phụ thuộc ngoài lúc chạy giao diện, không phải dịch vụ do nhóm triển khai hoặc dịch vụ Cloud của dự án; dashboard cần kết nối Internet để tải các tài nguyên này.
+\begin{table}[htbp]
+\centering
+\small
+\caption{Nhóm endpoint API v1 công khai và nhóm Admin được bảo vệ}\label{tab:api-endpoints}
+\begin{tabularx}{\textwidth}{p{0.23\textwidth}p{0.34\textwidth}L}
+\toprule
+\textbf{Nhóm API} & \textbf{Đường dẫn tiêu biểu} & \textbf{Chức năng chính}\\
+\midrule
+Hệ thống \& Chuẩn công khai & \texttt{GET /health}, \texttt{/config}, \texttt{/standards}, \texttt{/datasets}, \texttt{/dataset}, \texttt{/indicators} & Kiểm tra DB, danh mục 3 chuẩn (\texttt{VN\_WQI}, \texttt{AWQI}, \texttt{GB 3838-2002}), danh mục tập dữ liệu và cấu hình đang kích hoạt\\
+Truy vấn \& Xuất công khai & \nolinkurl{GET /overview}, \nolinkurl{/alerts}, \nolinkurl{/sites}, \nolinkurl{/sites/{id}}, \nolinkurl{/sites/{id}/measurements}, \nolinkurl{/sites/{id}/measurements.csv}, \nolinkurl{/sites/{id}/measurements.parquet}, \nolinkurl{/forecasts}, \nolinkurl{/imputation} & Hỗ trợ lọc \texttt{dataset\_id}, \texttt{standard}, \texttt{default\_temp\_c}, \texttt{allow\_partial}, bốn tham số vùng bản đồ (\texttt{min\_lon}--\texttt{max\_lat}); tải CSV kèm trích dẫn và Snappy Parquet\\
+Admin (cần \texttt{X-Admin-Token} hoặc \texttt{Bearer}) & \nolinkurl{GET /admin/ping}; \texttt{POST} \nolinkurl{/admin/cleaning/inspect}, \nolinkurl{/admin/cleaning/preview}, \nolinkurl{/admin/cleaning/export}, \nolinkurl{/admin/datasets/ingest}; \texttt{DELETE} \nolinkurl{/admin/datasets/{dataset_id}}; \texttt{GET}/\texttt{POST} \nolinkurl{/admin/rule-sets}; \texttt{DELETE} \nolinkurl{/admin/rule-sets/{rule_set_id}}; \texttt{PUT /admin/config} & 10 endpoint: khảo sát CSV tùy ý (\emph{wide}/\emph{long}), chạy thử quy tắc làm sạch, xuất CSV an toàn / Parquet, nạp hoặc xóa tập dữ liệu vào PG16 + Parquet, lưu bộ luật tái sử dụng\\
+\bottomrule
+\end{tabularx}
+\end{table}
 
-\imgfigure{06_database_storage}{Cấu trúc lưu trữ dẫn xuất; API đọc SQLite ở mode=ro còn ETL có quyền ghi.}{fig:database-storage}
+Bộ máy làm sạch tổng quát (\texttt{backend/app/domain/cleaning.py}) tự động dò bảng mã (\texttt{utf-8-sig}, \texttt{utf-8}, \texttt{latin-1}), dấu phân tách (\texttt{,}, \texttt{;}, \texttt{\textbackslash t}, \texttt{|}), cấu trúc \emph{wide}/\emph{long} và gợi ý quy tắc mặc định theo tên chỉ báo (\texttt{DEFAULT\_RULE\_HINTS}). Người quản trị có thể tùy chỉnh ngưỡng \texttt{invalid\_min/max}, \texttt{suspect\_min/max}, \texttt{zero\_is\_suspect}, hành động xóa dòng hoặc gán \texttt{NULL}, loại trùng theo khóa và chạy \emph{dry-run} để xem báo cáo chi tiết từng dòng lỗi trước khi xuất tệp hoặc nạp thẳng vào hệ thống.
 
-\subsection{Giao diện dashboard}
-Bốn ảnh sau minh họa lần lượt trang tổng quan, trang chi tiết điểm quan trắc, đánh giá nội suy và thiết lập/cảnh báo. Mốc dữ liệu hiển thị trên các ảnh là 24/12/2018, tương ứng \texttt{data\_end} của dataset chứ không phải ngày hiện tại. Các ảnh xác nhận giao diện được thể hiện trong báo cáo, nhưng không chứng minh deployment trên \texttt{hungthinhcloud}, trạng thái API tại thời điểm nộp hay hiệu năng hệ thống.
+Ở tầng lưu trữ, hàm \nolinkurl{init_schema()} trong \nolinkurl{backend/app/db.py} khởi tạo 9 bảng quan hệ, gồm 7 bảng có khóa chính gắn \texttt{dataset\_id} (\texttt{datasets}, \texttt{sites}, \texttt{measurements}, \texttt{imputed\_values}, \texttt{imputation\_eval}, \texttt{dataset\_meta}, \texttt{forecasts}) và 2 bảng cấu hình toàn cục không có cột \texttt{dataset\_id} là \nolinkurl{cleaning_rule_sets} (khóa chính \nolinkurl{rule_set_id}) và \nolinkurl{app_settings} (khóa chính \texttt{key}). Riêng trên PostgreSQL, \texttt{measurements} được tách thành 21 phân vùng theo năm (từ \nolinkurl{measurements_y2007} đến \nolinkurl{measurements_y2027}) cộng 1 phân vùng \nolinkurl{measurements_default} (tổng cộng 22 phân vùng con) kèm chỉ mục tổng hợp \nolinkurl{idx_measurements_ds_site_date}.
 
-\screenfigure{ui-overview.jpg}{Trang tổng quan Waterdash với bản đồ điểm quan trắc, phân bố cấp chất lượng và cảnh báo.}{fig:ui-overview}
-\screenfigure{ui-site-detail.jpg}{Trang chi tiết điểm quan trắc với dự báo CODMn, biểu đồ các chỉ báo và chuỗi số liệu tuần.}{fig:ui-site-detail}
-\screenfigure{ui-imputation.jpg}{Trang đánh giá phương pháp nội suy theo chỉ báo và độ dài khoảng trống.}{fig:ui-imputation}
-\screenfigure{ui-settings-alerts.jpg}{Trang thiết lập giao diện và danh sách cảnh báo ở chế độ tối.}{fig:ui-settings-alerts}
+\imgfigure{06_database_storage}{Cấu trúc lưu trữ PostgreSQL 16 (9 bảng, 22 phân vùng \texttt{measurements}) và Hive Apache Parquet.}{fig:database-storage}
+
+Trên trình duyệt, SPA tải Leaflet \texttt{1.9.4} và ECharts \texttt{5.6.0} từ jsDelivr, font từ Google Fonts và chuyển lớp bản đồ nền sang \textbf{Esri World Topo Map} (\nolinkurl{server.arcgisonline.com}) kết hợp lớp nhãn địa lý chuẩn hóa \emph{Biển Đông}, \emph{Quần đảo Hoàng Sa (Việt Nam)} và \emph{Quần đảo Trường Sa (Việt Nam)} trong \texttt{web/js/views/overview.js} \cite{waterdash}.
+
+\section{Minh họa giao diện sau nâng cấp}
+Năm ảnh chụp đầu tiên dưới đây được trích sạch phần khung trình duyệt từ clip demo vận hành \texttt{temp/live\_demo.mp4} để minh họa toàn bộ luồng tính năng mới của phiên bản nâng cấp (Admin Wizard 4 bước, bản đồ Esri World Topo với nhãn Hoàng Sa/Trường Sa sau khi nạp dữ liệu mẫu, phân bố \texttt{VN\_WQI} cho 47 trạm TP.HCM, chi tiết trạm kèm xuất CSV/Parquet và màn hình Cấu hình chuyển đổi đa chuẩn/tập dữ liệu); hai ảnh cuối giữ lại minh họa dự báo \texttt{CODMn} và đánh giá nội suy trên tập \texttt{cnemc-weekly}. Các ảnh này dùng để minh họa chức năng giao diện, không thay thế log máy chủ hoặc kết quả đo tải.
+
+\screenfigure{ui-overview-vn-map.png}{Trang Tổng quan hiển thị 10 trạm mẫu trên nền Esri World Topo Map với nhãn Biển Đông, Quần đảo Hoàng Sa và Trường Sa (Việt Nam) cùng phân bố VN\_WQI.}{fig:ui-overview-vn-map}
+\screenfigure{ui-overview-hcmc.png}{Trang Tổng quan tập trung vào 47 trạm phía Bắc TP.HCM (\nolinkurl{vn-hcmc-2013-2024}) theo chuẩn VN\_WQI kèm trích dẫn Zenodo CC-BY-4.0.}{fig:ui-overview-hcmc}
+\screenfigure{ui-site-detail-vn.png}{Trang chi tiết trạm \texttt{\#RDN1} tại TP.HCM (2013--2024) hiển thị mức VN\_WQI, chỉ báo quyết định \texttt{NO2N} và hai nút xuất CSV / Parquet.}{fig:ui-site-detail-vn}
+\screenfigure{ui-settings-standards.png}{Trang Cấu hình chuyển đổi hai tập dữ liệu (\nolinkurl{vn-hcmc-2013-2024}, \nolinkurl{cnemc-weekly}) và ba chuẩn (\texttt{VN\_WQI}, \texttt{AWQI}, \texttt{GB 3838-2002}).}{fig:ui-settings-standards}
+\screenfigure{ui-admin-wizard.png}{Trang Quản trị (\texttt{\#/admin}) hiển thị Bước 3 báo cáo chạy thử làm sạch (đếm \texttt{ok/suspect/invalid/missing} kèm lý do) và Bước 4 nạp trực tiếp vào PostgreSQL 16 và Parquet.}{fig:ui-admin-wizard}
+\screenfigure{ui-site-detail.jpg}{Trang chi tiết điểm quan trắc trên tập CNEMC minh họa dự báo \texttt{CODMn} 1 tuần và chuỗi số liệu có khoảng thiếu.}{fig:ui-site-detail}
+\screenfigure{ui-imputation.jpg}{Trang đánh giá phương pháp nội suy tuyến tính trên tập CNEMC theo từng chỉ báo và độ dài khoảng trống 1--4 tuần.}{fig:ui-imputation}
 
 \section{Bảo mật và giới hạn}
 \begin{table}[htbp]
 \centering
 \small
-\caption{Cơ chế bảo mật hiện có và giới hạn xác minh}
-\begin{tabularx}{\textwidth}{p{0.16\textwidth}p{0.36\textwidth}L}
+\caption{Cơ chế bảo mật hiện có và giới hạn xác minh}\label{tab:security-controls}
+\begin{tabularx}{\textwidth}{p{0.19\textwidth}p{0.41\textwidth}L}
 \toprule
-\textbf{Lớp} & \textbf{Cấu hình} & \textbf{Giới hạn}\\
+\textbf{Lớp} & \textbf{Cơ chế hiện có} & \textbf{Giới hạn còn lại}\\
 \midrule
-Container API & USER \texttt{waterdash}; \texttt{cap\_drop ALL}; \texttt{no-new-privileges} & Không giới hạn CPU/RAM trong Compose\\
-File data/model & Volume :ro cho API & Backup và quyền host ở ngoài repository\\
-HTTP headers & nosniff, SAMEORIGIN, Referrer, Permissions & HSTS chỉ có ở TLS example\\
-Rate limit & 20 r/s/IP, burst 40, nodelay & Chưa có load evidence\\
-API & CORS allowlist; SQL tham số; lỗi chuẩn & Không thấy xác thực người dùng\\
-TLS & Ví dụ TLS 1.2/1.3 riêng & Không có chứng chỉ hay bằng chứng đang dùng\\
+Container \& Mạng & USER \texttt{waterdash}; \texttt{cap\_drop ALL}; \texttt{no-new-privileges}; API/PG16 chỉ lắng nghe nội bộ & Chưa giới hạn tài nguyên CPU/RAM trong Compose\\
+Xác thực Admin & So sánh hằng thời gian \texttt{secrets.compare\_digest} qua \texttt{X-Admin-Token}/\texttt{Bearer}; thiếu token tự khóa (\texttt{503}) & Chỉ là shared token; chưa có tài khoản phân quyền (RBAC/Cognito)\\
+Upload \& Xuất tệp & Chặn phần mở rộng khác \texttt{.csv}; giới hạn stream 25 MB (Nginx 30 MB); chống ZipSlip; escape tiền tố công thức CSV (\texttt{=,+,-,@,\textbackslash t,\textbackslash r}); kiểm tra regex \texttt{DATASET\_ID\_RE} khi ghi/xóa Parquet & Endpoint đọc công khai vẫn mở cho mọi client trên mạng\\
+API \& HTTP & Truy vấn SQLAlchemy tham số hóa; CORS allowlist (\texttt{GET, POST, PUT, DELETE}); HTTP headers (\texttt{nosniff}, \texttt{SAMEORIGIN}, \texttt{Referrer}, \texttt{Permissions}); \texttt{limit\_req} 20 r/s/IP burst 40 & HSTS mới chỉ có trong \texttt{tls.conf.example}; chưa xác minh chứng chỉ TLS thực tế\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-Không đưa secret vào báo cáo. \texttt{.env.example} chỉ chứa giá trị mẫu, \texttt{.env} nằm trong gitignore. API chưa có xác thực/ủy quyền cho người dùng. Trước khi công khai, cần xác minh HTTPS, firewall, xác thực và giấy phép dataset.
+Toàn bộ giá trị bí mật nằm trong \texttt{.env} (bị gitignore); \texttt{.env.example} chỉ chứa mẫu và không có token thật trong báo cáo. Trước khi công khai rộng rãi, cần bật HTTPS hợp lệ, xác nhận tường lửa máy chủ, bổ sung xác thực đa người dùng nếu cần và xác minh giấy phép của bộ dữ liệu CNEMC.
 
 \section{Vận hành, quan sát và CI/CD}
-Health check kiểm tra \texttt{/api/v1/health}; restart policy là \texttt{unless-stopped}. Compose profile etl và test chạy job theo lệnh. Không thấy cấu hình log retention, tập trung log, alert, tracing, dashboard, backup hoặc runbook trong stack. Không có \texttt{.github/workflows}; B7 todo. Hướng dẫn dựng là lệnh thủ công \texttt{docker compose up -d --build}, nhưng thiếu log/ảnh/release record chứng minh triển khai trên máy chủ.
+Health check kiểm tra định kỳ \texttt{pg\_isready} (PostgreSQL) và \texttt{/api/v1/health} (API); các dịch vụ thường trực cấu hình \texttt{restart: unless-stopped}. Profile \texttt{etl} và \texttt{test} chạy theo lệnh thủ công. Trong stack Compose hiện tại chưa có hệ thống thu thập log tập trung, backup tự động (\texttt{pg\_dump}/WAL), cảnh báo hạ tầng hay workflow CI/CD (\texttt{.github/workflows/} chưa tồn tại; hạng mục \texttt{B7} còn \texttt{todo}).
