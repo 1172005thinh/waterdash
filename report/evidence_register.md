@@ -38,11 +38,10 @@ Ngày khảo sát: 22/12/2026 (cập nhật sau merge commit `dbc0412` / PR #8 `
 | Bản đồ nền giao diện | Esri World Topo Map + nhãn Biển Đông / Hoàng Sa / Trường Sa | basemap | `web/js/views/overview.js` | Đã xác minh trong mã & UI |
 | Kiểm thử `pytest` trên PostgreSQL 16 | 205 passed, 5 warnings (0 failed, 10.13s) | test | `docker compose --profile test run --rm test pytest -q` (22/12/2026) | Kiểm chứng trực tiếp |
 | Kiểm tra tĩnh `ruff check` | All checks passed | lint | `docker compose --profile test run --rm test ruff check backend tests/backend` | Kiểm chứng trực tiếp |
-| Cú pháp & chạy thử Docker Compose | Hợp lệ; `postgres` + `api` + `web` healthy trên `:8080` | stack | `docker compose config --quiet`; `up -d`; smoke test API | Kiểm chứng cục bộ (không phải server thật) |
+| Cú pháp & chạy thử Docker Compose | Hợp lệ; `postgres` + `api` + `web` healthy trên `:8080`; `/health`, `/config`, `/dataset`, `/overview` (`80.9%`), `/admin/ping` (`401`/`200`) | stack | `docker compose config --quiet`; `up -d`; smoke test `:8080` (22/12/2026) | Kiểm chứng cục bộ |
 | Nginx rate limit / timeout / ports | 20 r/s/IP, burst 40, nodelay; 60s; `web :8080→:80`, `api :8000` nội bộ | config | `deploy/nginx/default.conf`; `deploy/docker-compose.yml` | Thông số cấu hình; chưa đo tải |
-| CPU/RAM, latency, throughput, error rate, chi phí | Chưa có số liệu đo | — | Không có benchmark/monitoring trong workspace | Unverified; không suy đoán |
-| Triển khai `hungthinhcloud` & TLS public | Chưa xác minh | — | Thiếu OS, URL, chứng chỉ, log triển khai thật | Unverified |
-| Hạ tầng AWS (RDS PG16, S3 Parquet, Glue/Athena, CloudFront, ECS, SageMaker) | Thiết kế / tài liệu bàn giao | — | `docs/aws/rds-parquet-migration.md`; `handoff-deploy-guide.md`; `ROADMAP.md` (`A2`–`A18` todo) | Designed / Planned (chưa có IaC/log trong repo) |
+| CPU/RAM, latency, throughput, error rate, chi phí thực | Chưa có số liệu đo | — | Không có benchmark/monitoring trong workspace | Chưa đo; dự toán Ch. 6 lấy từ `docs/aws/cost.md` (AWS Pricing Calculator) |
+| Hạ tầng AWS (RDS PG16, S3 Parquet, Glue/Athena, CloudFront, ECS, SageMaker) | Đặc tả thiết kế & kế hoạch demo | — | `docs/aws/{architecture,rds-parquet-migration,handoff-deploy-guide,cost}.md`; `ROADMAP.md` (`A2`–`A18` todo) | Designed / Planned (chưa có Terraform/log AWS trong repo) |
 | CI/CD | Chưa có workflow | — | `docs/ROADMAP.md` `B7` todo; không có `.github/workflows` | Planned |
 
-Không đưa vào báo cáo số CPU, RAM, latency, throughput, số người dùng đồng thời, chi phí AWS, availability hay error rate vì không có kết quả đo trong workspace. Các thông số cấu hình được phân biệt rõ với kết quả kiểm thử cục bộ trên Docker Compose.
+Ghi chú phạm vi: Báo cáo dùng cấu trúc 7 chương chuẩn theo `temp/report/latex/` (PDF-only, đã xóa `appendix.tex`, giữ nguyên `.docx` của `main`). Không đưa vào báo cáo số CPU, RAM, latency, throughput, availability hay hóa đơn AWS thực tế. Các thông số cấu hình và dự toán AWS Pricing Calculator được phân biệt với kết quả đo thực nghiệm.

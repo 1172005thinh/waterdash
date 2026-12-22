@@ -1,18 +1,135 @@
-\chapter{KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}
+\chapter{KẾ HOẠCH DEMO AWS VÀ DỰ TOÁN CHI PHÍ}
 
-\section{Kết luận}
-Phiên bản nâng cấp của \texttt{waterdash} hoàn thiện quá trình chuyển đổi từ SQLite đơn lẻ sang kiến trúc lai gồm PostgreSQL 16 phân vùng theo năm kết hợp kho dữ liệu dạng cột Apache Parquet (phân vùng Hive, nén Snappy). Hệ thống bổ sung bộ chuẩn Việt Nam (\texttt{VN\_WQI} theo Quyết định 1460/QĐ-TCMT và \texttt{AWQI} theo QCVN 08:2023/BTNMT) cùng bộ dữ liệu thực tế 47 trạm phía Bắc TP.HCM 2013--2024 (\texttt{CC-BY-4.0}), cổng quản trị 4 bước hỗ trợ làm sạch CSV tùy ý bảo vệ bằng token, và lớp bản đồ nền Esri World Topo Map chuẩn hóa địa danh Việt Nam.
+\section{Hiện trạng và quyết định phạm vi}
+Ứng dụng Waterdash gồm dữ liệu đa nguồn (Bắc TP.HCM và CNEMC), ETL, nội suy, dự báo \texttt{CODMn}, API đa chuẩn (\texttt{VN\_WQI}, \texttt{AWQI}, \texttt{GB 3838-2002}), cổng Admin 4 bước làm sạch CSV, lưu trữ PostgreSQL 16 + Apache Parquet, dashboard SPA và reverse proxy Nginx. Kiến trúc AWS được đặc tả là cấu hình triển khai mục tiêu gồm CloudFront, WAF, S3, API Gateway, ECS Fargate, Amazon RDS PostgreSQL 16, S3 Parquet/Glue/Athena, pipeline ML, streaming, giám sát và backup/DR.
 
-Kiểm chứng trực tiếp tại workspace ngày 22/12/2026 trên Docker Compose và \texttt{postgres:16-alpine} xác nhận cấu hình Compose hợp lệ, \texttt{ruff check} đạt, toàn bộ 205 bài kiểm thử \texttt{pytest} đều pass, hai pipeline ETL và các API đọc/Admin hoạt động đúng thiết kế. Các thành phần chưa có bằng chứng thực thi trong repo như máy chủ \texttt{hungthinhcloud}, HTTPS công khai, benchmark tải, CI/CD và hạ tầng AWS tiếp tục được phân loại tách bạch khỏi phần đã kiểm chứng.
+Kế hoạch demo tập trung trình bày toàn bộ luồng chính: truy cập dashboard qua CloudFront, chuyển đổi tiêu chuẩn \texttt{VN\_WQI}/\texttt{AWQI} và tập dữ liệu, xuất CSV/Parquet, thao tác Admin làm sạch/nạp dữ liệu vào RDS + S3 Parquet, đến khả năng tự phục hồi, mở rộng và khôi phục thảm họa.
 
-\section{Hướng phát triển}
+\subsection{Các điều chỉnh bắt buộc trước khi demo}
 \begin{enumerate}
-\item Ghi nhận đầy đủ thông số hệ điều hành, firewall, tên miền, chứng chỉ HTTPS/TLS và nhật ký triển khai thực tế nếu vận hành công khai trên máy chủ.
-\item Nâng cấp xác thực quản trị từ shared token sang cơ chế phân quyền đa người dùng (JWT/Cognito) và xác nhận giấy phép bộ dữ liệu CNEMC trước khi phát hành công cộng.
-\item Bổ sung GitHub Actions (hạng mục \texttt{B7}) tự động chạy \texttt{ruff}, \texttt{pytest} trên PostgreSQL 16 và kiểm tra bảo mật ở mọi Pull Request.
-\item Thiết lập sao lưu định kỳ cơ sở dữ liệu (\texttt{pg\_dump}/WAL), chính sách lưu giữ log và diễn tập khôi phục dữ liệu kết hợp đồng bộ Parquet lên Object Storage.
-\item Thực hiện kịch bản đo tải lặp lại (p95 latency, throughput, error rate, concurrency) và theo dõi CPU/RAM làm cơ sở cho quyết định mở rộng sang Amazon RDS, S3/Athena và ECS có kiểm soát ngân sách.
+\item \textbf{Xác thực:} Dashboard công khai ở chế độ đọc, không bật JWT authorizer cho các route này. WAF và rate limit bảo vệ lớp truy cập; nhóm route quản trị \nolinkurl{/api/v1/admin/*} yêu cầu \nolinkurl{X-Admin-Token} hoặc \texttt{Bearer} đối chiếu với \nolinkurl{WATERDASH_ADMIN_TOKEN} lưu trong AWS Secrets Manager (với Cognito là hướng mở rộng đa tài khoản).
+\item \textbf{Amazon RDS PostgreSQL 16 và S3 Parquet:} Theo \nolinkurl{docs/aws/handoff-deploy-guide.md}, thay init-container \texttt{fetch-db} (tải SQLite từ S3) bằng kết nối trực tiếp tới Amazon RDS PostgreSQL 16 (\texttt{db.t4g.micro}, Security Group mở TCP \texttt{5432} chỉ cho ECS task). Tác vụ làm mới chạy \texttt{load\_vn\_hcmc --download} ghi vào RDS và đồng bộ Hive Snappy Parquet lên S3 cho AWS Glue/Athena.
+\item \textbf{Edge và CloudFront Behavior:} CloudFront và S3 phục vụ SPA, WAF thay cho Nginx static/rate limit (Nginx vẫn phục vụ cấu hình Docker Compose cục bộ). Cần cấu hình Cache Behavior riêng cho \nolinkurl{/api/v1/admin/*} đặt trước \nolinkurl{/api/*} với đầy đủ phương thức (\texttt{PUT}, \texttt{POST}, \texttt{PATCH}, \texttt{DELETE}), \nolinkurl{Managed-CachingDisabled} và \nolinkurl{Managed-AllViewerExceptHostHeader} để giữ nguyên header \nolinkurl{X-Admin-Token}.
+\item \textbf{Mạng:} Dùng chế độ tiết kiệm cho demo (task ở public subnet, public IP, Security Group chỉ nhận inbound từ ALB); phương án private subnet + NAT Gateway được giữ là cấu hình chuẩn trong tài liệu. ALB luôn đặt internal.
+\item \textbf{Tài liệu công khai và thuật ngữ:} Đặt \nolinkurl{WATERDASH_ENABLE_DOCS=false} khi công khai rộng, tuyệt đối không gọi dự báo \texttt{CODMn} là WQI. AWS Academy có thể giới hạn RDS/Cognito/GuardDuty/SageMaker hoặc quyền IAM nên phải kiểm tra quyền trước từng phase.
 \end{enumerate}
 
-\section{Thông tin nhóm cần bổ sung}
-Học kỳ/năm học và địa điểm thực hiện không được nêu cố định trong mẫu nên được giữ trung lập trên trang bìa để nhóm điền trước khi nộp bản in. Nếu nhóm cập nhật bằng chứng từ máy chủ \texttt{hungthinhcloud} hoặc môi trường đám mây, cần lưu kèm ngày kiểm tra, URL không chứa bí mật và log thực nghiệm thay vì đưa thông số cấu hình thành kết quả đo.
+Thiết kế ban đầu dùng API Gateway HTTP API, VPC Link và internal ALB. Tài liệu cũng nêu phương án dùng CloudFront VPC Origin tới ALB nếu không cần route streaming \texttt{live/*}, cần xác minh hỗ trợ của region/account trước khi chọn. Chứng chỉ ACM và WAF scope CloudFront tạo tại \texttt{us-east-1}, region ứng dụng chính là \texttt{ap-southeast-1}.
+
+\section{Mức ưu tiên triển khai}
+Các hạng mục hạ tầng và ứng dụng trên AWS được phân chia theo hai nhóm ưu tiên: nhóm \emph{Cốt lõi} phục vụ luồng web/API, Amazon RDS PostgreSQL 16, S3 Parquet và CI/CD tối thiểu; nhóm \emph{Mở rộng} bổ sung giám sát CloudWatch, thử tải, tự động làm mới ETL, truy vấn Athena, streaming và sao lưu DR.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Phạm vi triển khai và demo AWS theo mức ưu tiên}
+\begin{tabularx}{\textwidth}{p{0.14\textwidth}p{0.27\textwidth}L >{\raggedright\arraybackslash}p{0.18\textwidth}}
+\toprule
+\textbf{Ưu tiên} & \textbf{Hạng mục} & \textbf{Kết quả triển khai} & \textbf{Công sức ước tính}\\
+\midrule
+Cốt lõi & VPC hai AZ, S3 (web + Parquet data), Secrets Manager, ECR, KMS, Budgets & Terraform plan/apply, bí mật DB/Admin và ngân sách cấu hình & 0,5 ngày\\
+Cốt lõi & Amazon RDS PostgreSQL 16 (\texttt{db.t4g.micro}) + ECS Fargate hai task, ALB, autoscaling & Hai task healthy kết nối RDS qua cổng 5432 ở hai AZ & 0,5--1 ngày\\
+Cốt lõi & CloudFront, S3 web, behavior \nolinkurl{/api/v1/admin/*} và \texttt{/api/*}, WAF & Mở dashboard, đổi chuẩn \texttt{VN\_WQI}/\texttt{AWQI} và chạy Admin qua CloudFront & 0,5 ngày\\
+Cốt lõi & CI chạy \texttt{ruff}, \texttt{pytest} trên PG16, build và push ECR bằng OIDC & Quy trình kiểm tra và build chạy thành công & 0,5 ngày\\
+Mở rộng & CloudWatch dashboard, alarm và log & Biểu đồ CPU, số task, request & 0,25 ngày\\
+Mở rộng & Kiểm thử tải bằng k6 hoặc Locust & Bằng chứng scale từ 2 lên 4--6 task & 0,25 ngày\\
+Mở rộng & EventBridge, Step Functions, tác vụ \texttt{load\_vn\_hcmc --download} & Làm mới dữ liệu vào RDS + S3 Parquet thành công & 0,5 ngày\\
+Mở rộng & AWS Glue Data Catalog + Amazon Athena (\texttt{MSCK REPAIR TABLE}) & Truy vấn SQL trực tiếp phân vùng Parquet trên S3 & 0,25 ngày\\
+Mở rộng & Phát lại dữ liệu qua IoT Core, Lambda và DynamoDB & Bản ghi mới xuất hiện trong DynamoDB & 0,5 ngày\\
+Mở rộng & AWS Backup cho S3/RDS và sao chép sang DR & Recovery point hiện diện ở hai region & 0,25 ngày\\
+Mở rộng & SageMaker Pipeline, Cognito, GuardDuty, NAT chuẩn & Huấn luyện \texttt{CODMn} và tăng cường bảo vệ môi trường & Theo nhu cầu\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Dự toán và kiểm soát chi phí}
+Các số dưới đây kế thừa ước tính ngân sách cho region \texttt{ap-southeast-1} trong \nolinkurl{docs/aws/cost.md}, lập tháng 12/2026, chưa gồm thuế, dựa trên AWS Pricing Calculator \cite{aws-pricing}. Đây là số liệu ước tính để lập ngân sách, không phải hóa đơn thực tế; khi kích hoạt thêm Amazon RDS PostgreSQL 16 (\texttt{db.t4g.micro}, 20 GB \texttt{gp3}) và AWS Secrets Manager theo \nolinkurl{docs/aws/rds-parquet-migration.md}, nhóm cần kiểm tra thêm phần phí Free Tier hoặc đơn giá tương ứng trong AWS Pricing Calculator.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Ước tính các thành phần tính theo giờ cho lõi demo (\nolinkurl{docs/aws/cost.md})}
+\begin{tabularx}{\textwidth}{p{0.34\textwidth}p{0.32\textwidth}L}
+\toprule
+\textbf{Tài nguyên} & \textbf{Đơn giá ước tính} & \textbf{Cấu hình demo}\\
+\midrule
+ECS Fargate & \(\sim 0.015\) USD/giờ/task & 2 task: \(\sim 0.031\) USD/giờ\\
+Public IPv4 & 0.005 USD/giờ/IP & 2 IP: 0.010 USD/giờ\\
+ALB internal & \(\sim 0.025\) USD/giờ + LCU & \(\sim 0.027\) USD/giờ\\
+WAF & 5 USD/Web ACL/tháng + 1 USD/rule/tháng + request & 3 rule: \(\sim 0.011\) USD/giờ\\
+\textbf{Tổng chi phí dự kiến lõi compute} & & \(\mathbf{\sim 0.08}\) USD/giờ\\
+NAT Gateway (chế độ chuẩn) & \(\sim 0.06\) USD/giờ + xử lý GB & Cộng \(\sim 0.06\) USD/giờ cho mỗi NAT\\
+Kinesis Data Streams & \(\sim 0.018\) USD/giờ/shard & Chỉ bật trong buổi demo\\
+SageMaker \texttt{ml.m5.large} & \(\sim 0.13\) USD/giờ, Spot giảm đến 70\% & Chỉ tính trong thời gian chạy job\\
+S3, ECR, KMS, Backup & Theo tháng (lưu trữ nền tảng) & Ước tính 1--3 USD/tháng khi tắt compute (đủ CRR + ECR khoảng 4.5 USD)\\
+CloudWatch (dashboard, $\sim$8 alarm, log 14 ngày) & Theo tháng & Ước tính $\sim 5$ USD/tháng khi bật đủ giám sát\\
+RDS PG16 (\texttt{db.t4g.micro}) \& Secrets Manager & Tính riêng theo Free Tier / giờ chạy & Bổ sung theo tài liệu nâng cấp; tra cứu trên AWS Pricing Calculator trước khi bật\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Các kịch bản tổng chi phí dự kiến cho phần compute/streaming}
+\begin{tabularx}{\textwidth}{p{0.48\textwidth}p{0.25\textwidth}L}
+\toprule
+\textbf{Kịch bản} & \textbf{Cách tính nguồn} & \textbf{Ước tính}\\
+\midrule
+Phát triển và kiểm thử, khoảng 30 giờ & \(30 \times 0.08\) & \(\sim 2.4\) USD\\
+Quay video 3 giờ, scale lên 6 task trong 30 phút & 3 giờ lõi + scale & \(\sim 0.3\) USD\\
+Load test khoảng 200\,000 request & API/WAF theo request & \(\sim 0.4\) USD\\
+Một lần huấn luyện và Batch Transform & Dưới 1 giờ \texttt{ml.m5.large} & \(\sim 0.1\)--0.3 USD\\
+Streaming trong 6 giờ & Kinesis + IoT/Lambda & \(\sim 0.15\) USD\\
+Buổi báo cáo 4 giờ & \(4 \times 0.08\) & \(\sim 0.35\) USD\\
+Tắt khi không dùng, chế độ tiết kiệm & Gồm các khoản trên và phí lưu trữ cố định & \(\sim 6\)--7 USD\\
+Bật liên tục khoảng 120 giờ, chế độ tiết kiệm & \(120 \times 0.08\) + phí cố định & \(\sim 12\)--13 USD\\
+Bật liên tục, chế độ chuẩn có 1 NAT & Kịch bản trên + \(120 \times 0.06\) & \(\sim 19\)--20 USD\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Trước khi bật tài nguyên, tài liệu khuyến nghị tạo AWS Budget 20 USD/tháng, cảnh báo khi chi phí thực tế đạt 80\%/100\% và khi dự báo vượt 40 USD, gắn tag \texttt{Project=waterdash} và kiểm tra Cost Explorer sau mỗi buổi. Sau demo, chạy \texttt{terraform apply -var} \texttt{enable\_compute=false} để tắt tài nguyên tính theo giờ, tránh \texttt{terraform destroy} toàn bộ môi trường làm mất S3/ECR/Cognito và dữ liệu; đồng thời kiểm tra riêng SageMaker endpoint, RDS, NAT, Elastic IP, Kinesis và WAF tại \texttt{us-east-1}.
+
+\section{Kịch bản video demo và phương án dự phòng}
+Nhóm đề xuất kịch bản demo dài khoảng 9 phút 15 giây, bao phủ kiến trúc nâng cấp và các luồng vận hành trên AWS.
+
+\begin{table}[htbp]
+\centering
+\small
+\caption{Kịch bản demo nhóm đề xuất, tổng thời lượng khoảng 9 phút 15 giây}
+\begin{tabularx}{\textwidth}{p{0.06\textwidth}p{0.27\textwidth}L p{0.15\textwidth}}
+\toprule
+\textbf{\#} & \textbf{Cảnh} & \textbf{Nội dung trình bày} & \textbf{Thời lượng}\\
+\midrule
+1 & Kiến trúc & Kiến trúc AWS (RDS PG16, S3 Parquet, ECS, CloudFront) & 0:45\\
+2 & Dashboard & Domain HTTPS, 47 trạm Bắc TP.HCM, Esri World Topo (Hoàng Sa/Trường Sa), chuyển chuẩn \texttt{VN\_WQI}/\texttt{AWQI} & 1:00\\
+3 & Trạm \& Admin & Xuất CSV/Parquet, nội suy + dự báo \texttt{CODMn} (CNEMC) và wizard Admin 4 bước nạp CSV & 1:15\\
+4 & ECS và ALB & Hai task ở hai AZ kết nối RDS PG16, target group healthy, CloudWatch logs & 0:45\\
+5 & Tự phục hồi & Dừng một task, ALB tiếp tục phục vụ và ECS thay task & 1:00\\
+6 & Scaling & Load test, task tăng từ 2 lên 4--6, biểu đồ và scale-in & 1:30\\
+7 & Refresh \& Athena & Chạy làm mới ghi RDS + S3 Parquet và truy vấn Athena (\texttt{MSCK REPAIR TABLE}) & 1:00\\
+8 & Streaming & Replay dữ liệu và bản ghi mới trong DynamoDB & 0:45\\
+9 & Bảo mật, backup & WAF, S3 private, Secrets Manager, recovery point hai region & 0:45\\
+10 & Chi phí & Budgets, Cost Explorer theo tag, tắt compute & 0:30\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Quay bằng OBS ở 1920×1080, 30 fps, dùng trình duyệt sạch, phóng to 125\%, tắt thông báo và che số tài khoản AWS, access key, admin token và email. Không mở trang IAM credentials khi ghi hình.
+
+\begin{itemize}
+\item Nếu AWS hoạt động: demo trực tiếp dashboard, chuyển chuẩn, Admin/Parquet, ECS/ALB và một lần tự phục hồi, dùng video cho scaling, refresh và các phần chậm.
+\item Nếu AWS hoặc mạng lỗi: chiếu video hoàn chỉnh và nêu rõ lỗi, không giả lập trạng thái thành công.
+\item Nếu hết giờ: ưu tiên kiến trúc, dashboard/Admin và scaling, bỏ streaming, backup và chi phí.
+\item Nếu được hỏi về chi phí: mở bảng dự toán cùng AWS Budgets/Cost Explorer, nhấn mạnh đây là ước tính cho tới khi có hóa đơn thực tế.
+\end{itemize}
+
+\section{Tài liệu tham chiếu triển khai}
+Kiến trúc và cấu hình triển khai được trình bày chi tiết trong:
+\begin{itemize}
+\item \nolinkurl{docs/aws/architecture.md}, \nolinkurl{docs/aws/rds-parquet-migration.md} và \nolinkurl{docs/aws/handoff-deploy-guide.md},
+\item \nolinkurl{docs/aws/ml-sagemaker.md}, \nolinkurl{docs/aws/backup-dr.md} và \nolinkurl{docs/aws/cost.md},
+\item \nolinkurl{docs/aws/deployment-plan.md} và \nolinkurl{docs/ROADMAP.md}.
+\end{itemize}
+Nhóm sử dụng các tài liệu này để thống nhất cấu hình AWS và quy trình triển khai.

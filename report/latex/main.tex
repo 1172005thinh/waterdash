@@ -10,6 +10,7 @@
 \usepackage{array}
 \usepackage{booktabs}
 \usepackage{tabularx}
+\usepackage{float}
 \usepackage{enumitem}
 \usepackage{fancyhdr}
 \usepackage{titlesec}
@@ -65,21 +66,23 @@
   \renewcommand{\headrulewidth}{0.4pt}
 }
 
-\newcommand{\sourcecaption}[1]{%
-  \par\smallskip{\footnotesize\itshape Nguồn: #1\par}}
 \newcommand{\imgfigure}[3]{%
   \begin{figure}[htbp]
     \centering
     \includegraphics[width=\linewidth,height=0.46\textheight,keepaspectratio]{figures/#1.png}
     \caption{#2}\label{#3}
-    \sourcecaption{Nhóm thực hiện, dựng từ cấu hình và mã nguồn trong workspace.}
   \end{figure}}
 \newcommand{\screenfigure}[3]{%
   \begin{figure}[p]
     \centering
     \includegraphics[width=\linewidth,height=0.72\textheight,keepaspectratio]{figures/#1}
     \caption{#2}\label{#3}
-    \sourcecaption{Ảnh chụp giao diện do nhóm cung cấp; chỉ minh họa UI, không xác minh trạng thái triển khai hoặc hiệu năng.}
+  \end{figure}}
+\newcommand{\awsfigure}[3]{%
+  \begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\linewidth,height=0.50\textheight,keepaspectratio]{../../docs/aws/diagrams/#1}
+    \caption{#2}\label{#3}
   \end{figure}}
 
 \begin{document}
@@ -99,6 +102,6 @@
 \input{chapters/chapter04}
 \input{chapters/chapter05}
 \input{chapters/chapter06}
+\input{chapters/chapter07}
 \input{backmatter/references}
-\input{backmatter/appendix}
 \end{document}
