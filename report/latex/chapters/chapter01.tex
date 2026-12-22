@@ -1,19 +1,24 @@
 \chapter{GIỚI THIỆU ĐỀ TÀI}
 
 \section{Bối cảnh và vấn đề}
-Dữ liệu chất lượng nước được ghi nhận theo điểm quan trắc và tuần, nhưng tồn tại khoảng trống thời gian, giá trị cần gắn cờ chất lượng và nhu cầu tra cứu lịch sử. Waterdash chuẩn hóa dữ liệu nguồn, lưu trữ dạng có thể truy vấn, cung cấp API đọc cho dashboard và bổ sung nội suy các khoảng thiếu ngắn cùng dự báo CODMn trước một tuần.
+Dữ liệu quan trắc chất lượng nước mặt từ nhiều nguồn có cấu trúc bảng khác nhau (dạng \emph{wide} theo cột chỉ báo hoặc dạng \emph{long} theo từng cặp chỉ báo--giá trị), tồn tại giá trị lỗi, khoảng trống thời gian và sự khác biệt về quy chuẩn đánh giá giữa các quốc gia. Waterdash chuẩn hóa dữ liệu nguồn, lưu trữ phục vụ truy vấn đa tập dữ liệu, đánh giá động theo chuẩn Việt Nam (\texttt{VN\_WQI}, \texttt{AWQI}) hoặc Trung Quốc (\texttt{GB 3838-2002}), nội suy khoảng thiếu ngắn và dự báo \texttt{CODMn} trước một tuần.
 
-Trọng tâm Điện toán đám mây là cách chia tách giao diện, reverse proxy, API và dữ liệu; đóng gói tiến trình thành container; cấu hình mạng nội bộ, health check, mount dữ liệu và cập nhật dữ liệu dẫn xuất. Hệ thống dùng Docker Compose trên máy chủ do nhóm quản lý. Workspace không xác nhận nhà cung cấp IaaS, cấu hình máy chủ hay dịch vụ cloud công cộng đang chạy.
+Trọng tâm Điện toán đám mây là kiến trúc tách biệt giao diện tĩnh, reverse proxy, tầng API, cơ sở dữ liệu quan hệ phân vùng và Data Lake dạng cột; đóng gói tiến trình thành container; kiểm soát mạng nội bộ, health check, bảo mật xác thực quản trị và cập nhật dữ liệu; đồng thời đặc tả kiến trúc triển khai AWS với Amazon RDS PostgreSQL 16, S3 Apache Parquet, Glue/Athena, CloudFront, API Gateway, ECS Fargate và các dịch vụ vận hành liên quan.
 
 \section{Mục tiêu và phạm vi}
-Mục tiêu là xây dựng dashboard đọc dữ liệu qua API, triển khai lặp lại bằng Compose, xử lý dữ liệu ngoại tuyến và phục vụ API theo hướng chỉ đọc. Dataset gồm 149 điểm CNEMC, từ 29/10/2007 đến 24/12/2018 và bốn chỉ báo CODMn, NH4N, DO, pH \cite{figshare,waterdash}. Dataset không có cột WQI, tỉnh hoặc lưu vực.
+Mục tiêu của hệ thống là phục vụ đa tập dữ liệu quan trắc trên cùng một nền tảng container hóa lặp lại được bằng Docker Compose và sẵn sàng mở rộng lên AWS:
+\begin{itemize}
+\item \textbf{Dữ liệu đa nguồn:} Mặc định là bộ dữ liệu Việt Nam \texttt{vn-hcmc-2013-2024} gồm 47 trạm sông--kênh phía Bắc TP.HCM (lưu vực Sài Gòn--Đồng Nai, 01/2013--12/2024, 7 chỉ báo \texttt{pH}, \texttt{DO}, \texttt{COD}, \texttt{NH4N}, \texttt{NO2N}, \texttt{TSS}, \texttt{Coliform}, Zenodo \texttt{CC-BY-4.0}) \cite{zenodo-hcmc}, chạy song song với bộ \texttt{cnemc-weekly} gồm 149 điểm CNEMC (29/10/2007--24/12/2018, 4 chỉ báo \texttt{CODMn}, \texttt{NH4N}, \texttt{DO}, \texttt{pH}) \cite{figshare,essd,waterdash}. Các tập dữ liệu gốc không chứa cột WQI sẵn; \texttt{VN\_WQI} và \texttt{AWQI} được API tính động theo cấu hình chuẩn.
+\item \textbf{Lưu trữ lai PostgreSQL 16 + Apache Parquet:} Dùng PostgreSQL 16 (phân vùng \texttt{RANGE} theo năm trên bảng \texttt{measurements}) làm kho OLTP và xuất song song Hive-partitioned Snappy Apache Parquet phục vụ phân tích Big Data.
+\item \textbf{Cổng Admin làm sạch CSV:} Cho phép tải lên tệp CSV tùy ý, tự động gợi ý ánh xạ cột và luật làm sạch, chạy thử kiểm tra lỗi, xuất CSV/Parquet sạch hoặc nạp trực tiếp vào hệ thống sau khi xác thực token.
+\end{itemize}
 
-Phạm vi Cloud gồm containerization, một máy chủ, mạng Compose, lưu trữ bind mount, reverse proxy, health check và cấu hình bảo mật. CPU/RAM server, tải đồng thời, độ trễ, throughput, availability, chi phí thực tế, TLS đang chạy, CI/CD và triển khai AWS không có bằng chứng trong workspace.
+Phạm vi Cloud gồm containerization bằng Docker Compose, mạng nội bộ, reverse proxy, health check, bảo mật đa lớp và kiến trúc triển khai AWS (CloudFront, S3, WAF, API Gateway, ECS Fargate, Amazon RDS PostgreSQL 16, S3 Parquet/Glue/Athena, SageMaker, streaming và backup/DR). Các chỉ số tải thực tế, độ trễ, tài nguyên phần cứng và hóa đơn Cloud thật nằm ngoài phạm vi số liệu đo của báo cáo.
 
-\section{Phương pháp khảo sát}
-Nhóm đối chiếu tài liệu với Compose, Dockerfile, Nginx, backend/ETL, pipeline ML, schema SQLite, frontend, OpenAPI, bộ kiểm thử và hiện vật dữ liệu. Kết luận được gắn trạng thái Implemented, Configured, Designed, Planned hoặc Unverified. Số liệu ML lấy từ metrics hiện có; đó không phải benchmark tải Cloud.
+\section{Quá trình thực hiện}
+Nhóm đã thiết kế, hiện thực và kiểm thử pipeline xử lý dữ liệu đa nguồn, dịch vụ FastAPI đa chuẩn, cổng Admin 4 bước, tầng lưu trữ PostgreSQL 16 + Apache Parquet, giao diện SPA bản đồ Esri World Topo và cấu hình Docker Compose; đồng thời đặc tả kiến trúc AWS nâng cấp và kiểm thử thực nghiệm toàn bộ 205 bài test trên container PostgreSQL 16. Kết quả mô hình ML được đánh giá bằng \texttt{metrics.json}, tách biệt với hiệu năng tải Cloud.
 
 \section{Cấu trúc báo cáo}
-Chương 2 trình bày khái niệm Cloud liên quan. Chương 3 phân tích kiến trúc và ranh giới triển khai. Chương 4 mô tả hiện thực, luồng dữ liệu, bảo mật và vận hành. Chương 5 đánh giá bằng chứng dữ liệu, mô hình và cấu hình. Chương 6 tổng kết, nêu giới hạn và hướng phát triển.
+Chương 2 trình bày khái niệm Cloud, PostgreSQL 16 phân vùng, Apache Parquet và công thức ba chuẩn đánh giá nước mặt. Chương 3 phân tích kiến trúc Compose và kiến trúc AWS được đặc tả. Chương 4 mô tả hiện thực Docker, ETL, API đa chuẩn, Admin Wizard, lưu trữ, giao diện và bảo mật. Chương 5 đánh giá dữ liệu HCMC và CNEMC, kết quả nội suy, mô hình ML và kiểm thử trên PostgreSQL 16. Chương 6 trình bày kế hoạch demo AWS và dự toán chi phí. Chương 7 tổng kết, nêu hướng phát triển và phân công công việc.
 
-\imgfigure{01_system_overview}{Sơ đồ tổng quan hệ thống, gồm người dùng, frontend, Nginx, API, SQLite, ETL và nguồn dữ liệu.}{fig:system-overview}
+\imgfigure{01_system_overview}{Sơ đồ tổng quan hệ thống Waterdash với PostgreSQL 16, Apache Parquet, bộ chuẩn đa quy chuẩn và cổng Admin.}{fig:system-overview}

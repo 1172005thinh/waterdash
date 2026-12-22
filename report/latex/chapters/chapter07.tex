@@ -1,0 +1,35 @@
+\chapter{KẾT LUẬN VÀ HƯỚNG PHÁT TRIỂN}
+
+\section{Kết luận}
+Waterdash hiện thực trọn vẹn quy trình từ thu thập dữ liệu đa nguồn, làm sạch, nội suy khoảng thiếu ngắn, dự báo \texttt{CODMn}, đánh giá đa tiêu chuẩn (\texttt{VN\_WQI} theo Quyết định 1460/QĐ-TCMT, \texttt{AWQI} theo QCVN 08:2023/BTNMT và \texttt{GB 3838-2002}), đến lưu trữ lai trên PostgreSQL 16 (phân vùng năm) kết hợp Data Lake Hive-partitioned Snappy Apache Parquet và cổng quản trị CSV 4 bước bảo vệ bằng token. Toàn bộ 205 kiểm thử tự động trên Docker PostgreSQL 16 và kiểm tra tĩnh \texttt{ruff} đều đạt; kiến trúc AWS được đặc tả mở rộng lên Amazon RDS PostgreSQL 16, S3 Parquet/Glue/Athena, CloudFront/WAF, ECS Fargate, pipeline ML, streaming và backup/DR liên vùng.
+
+\section{Hướng phát triển}
+\begin{enumerate}[itemsep=2pt,topsep=2pt]
+\item Giám sát và định kỳ rà soát cấu hình domain, HTTPS, firewall, AWS Budgets và log vận hành.
+\item Bổ sung Amazon Cognito / phân quyền đa người dùng cho các route quản trị và xác nhận giấy phép bộ dữ liệu CNEMC trước khi phát hành công cộng.
+\item Hoàn thiện GitHub Actions CI (\texttt{ruff}, \texttt{pytest} trên PostgreSQL 16), lưu build artifact trên ECR và quy trình rollback.
+\item Diễn tập sao lưu và khôi phục dữ liệu định kỳ trên RDS (\texttt{pg\_dump}/snapshot) và S3 Parquet, thiết lập thời hạn lưu log CloudWatch.
+\item Đo đạc latency, throughput, tỷ lệ lỗi và concurrency bằng kịch bản lặp lại (k6/Locust) trước khi tinh chỉnh quy mô tính toán thực tế.
+\item Tối ưu chi phí tài nguyên AWS theo Cost Explorer và nhu cầu truy cập thực tế.
+\end{enumerate}
+
+\section{Phân công công việc}
+\begin{table}[htbp]
+\centering
+\small
+\caption{Phân công công việc của các thành viên}
+\begin{tabularx}{\textwidth}{p{0.22\textwidth}L}
+\toprule
+\textbf{Thành viên} & \textbf{Nhiệm vụ}\\
+\midrule
+Đỗ Đăng Khoa & Xử lý dữ liệu và AI\\
+Lê Hoàng Tân & Phát triển backend web và chuẩn bị slide\\
+Nguyễn Hưng Thịnh & Phát triển frontend web, viết báo cáo và hỗ trợ triển khai Cloud\\
+Đoàn Mạnh Tất & Triển khai toàn bộ hệ thống lên Cloud\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Mã nguồn dự án}
+Mã nguồn và tài liệu dự án được lưu trữ công khai tại kho lưu trữ GitHub:\\
+\url{https://github.com/1172005thinh/waterdash}

@@ -1,41 +1,70 @@
 \chapter{PHÂN TÍCH VÀ THIẾT KẾ KIẾN TRÚC CLOUD}
 
 \section{Yêu cầu hệ thống và Cloud}
-Yêu cầu vận hành là cập nhật dữ liệu lặp lại, tách endpoint đọc khỏi ETL ghi, đưa web và API qua một cổng HTTP, kiểm tra readiness trước khi mở frontend và mô tả hạ tầng bằng cấu hình khai báo. Quy mô hướng tới dashboard học tập, không phải tải lớn hoặc dịch vụ đa vùng.
+Yêu cầu vận hành gồm: hỗ trợ nhiều tập dữ liệu tách biệt theo khóa \texttt{dataset\_id}, tách luồng đọc dashboard khỏi giao dịch ghi Admin và ETL hàng loạt, hợp nhất web tĩnh và REST API qua một cổng HTTP/HTTPS duy nhất, kiểm tra readiness của PostgreSQL và API trước khi phục vụ traffic, đồng bộ song song lớp Data Lake Apache Parquet và mô tả hạ tầng bằng cấu hình khai báo. Môi trường Docker Compose phục vụ chạy cục bộ và kiểm thử; kiến trúc AWS bổ sung Amazon RDS PostgreSQL 16, S3 Parquet/Glue/Athena, CloudFront/WAF, mở rộng nhiều Availability Zone và khôi phục liên vùng.
 
 \section{Kiến trúc tổng thể}
-Luồng online: trình duyệt nhận web tĩnh từ Nginx; REST request đi qua \texttt{/api/} được proxy đến API container. FastAPI điều phối router → service → repository, kiểm tra tham số, đọc SQLite chỉ đọc và trả JSON/CSV. ETL là luồng ngoại tuyến riêng. API không nạp mô hình ML cho mỗi request.
+Luồng trực tuyến: trình duyệt nhận SPA tĩnh từ Nginx (hoặc CloudFront + S3 trên AWS); các request tới \texttt{/api/} được proxy đến API container. FastAPI điều phối theo chuỗi \texttt{router $\rightarrow$ service $\rightarrow$ repository}, kết nối PostgreSQL 16 qua SQLAlchemy 2.0 Core, đánh giá chuẩn chất lượng nước (\texttt{VN\_WQI}, \texttt{AWQI}, \texttt{GB 3838-2002}) và trả JSON, CSV hoặc Snappy Parquet. Với luồng quản trị (\texttt{/api/v1/admin/*}), FastAPI xác thực token, làm sạch CSV, ghi giao dịch vào PostgreSQL 16 và xuất phân vùng Hive Parquet (có thể đồng bộ S3). ETL hàng loạt chạy theo profile riêng; API không nạp mô hình ML theo từng request.
 
-\imgfigure{02_cloud_architecture}{Kiến trúc self-hosted theo Compose; khung máy chủ do nhóm quản lý, không có dịch vụ AWS trong luồng hiện hành.}{fig:cloud-architecture}
+\imgfigure{02_cloud_architecture}{Kiến trúc ứng dụng Waterdash đóng gói và chạy bằng Docker Compose với PostgreSQL 16 và Apache Parquet.}{fig:cloud-architecture}
 
-\section{Mô hình dịch vụ và trạng thái thành phần}
-Hệ thống là ứng dụng container trên một máy chủ nhóm quản lý. Nếu host là VM do nhà cung cấp cấp phát, phần hạ tầng có thể thuộc IaaS; nhưng repository không xác nhận nhà cung cấp hay cấu hình VM. Ứng dụng web cho người dùng không đồng nghĩa có bằng chứng cung cấp SaaS bởi nhà cung cấp Cloud.
+\section{Mô hình dịch vụ}
+Waterdash là ứng dụng web đóng gói dưới dạng đa container. Trong môi trường AWS mục tiêu, ứng dụng sử dụng các dịch vụ quản lý như ECS Fargate, Amazon RDS for PostgreSQL 16, S3, CloudFront và API Gateway, giúp nhóm tập trung vào logic ứng dụng, pipeline dữ liệu và cấu hình dịch vụ thay vì tự quản trị hệ điều hành máy chủ vật lý.
 
-AWS ECS Fargate, ALB, S3, API Gateway, Cognito, SageMaker và CloudWatch chỉ xuất hiện trong thiết kế. ROADMAP đánh dấu A2–A18 là todo; không thấy Terraform hay log AWS. Chúng không được vẽ như tài nguyên đang chạy.
+\section{Kiến trúc AWS được đặc tả}
+Kiến trúc trong \texttt{docs/aws/} xác định cấu hình triển khai Waterdash trên AWS. Region chính là \texttt{ap-southeast-1} (Singapore), region DR là \texttt{ap-southeast-2} (Sydney). Các sơ đồ kiến trúc cơ sở dưới đây minh họa đặc tả ban đầu theo \nolinkurl{docs/aws/architecture.md}; riêng bản nâng cấp trong \nolinkurl{docs/aws/rds-parquet-migration.md} và \nolinkurl{docs/aws/handoff-deploy-guide.md} chuyển tầng cơ sở dữ liệu từ SQLite trên S3 sang \textbf{Amazon RDS PostgreSQL 16} kết hợp \textbf{S3 Hive-partitioned Parquet / AWS Glue / Amazon Athena} và bổ sung behavior CloudFront cho cổng Admin.
 
-\begin{table}[htbp]
+\awsfigure{00-full-architecture.png}{Kiến trúc AWS đặc tả ban đầu cho Waterdash (lưu trữ đã được nâng cấp trong tài liệu migration sang RDS PostgreSQL 16 và S3 Parquet).}{fig:aws-full}
+
+\subsection{Luồng truy cập dashboard và cổng Admin}
+Người dùng truy cập domain HTTPS qua CloudFront, ACM và AWS WAF. Web tĩnh nằm trong S3 private, CloudFront đọc qua Origin Access Control (OAC) \cite{aws-oac}. Request \texttt{/api/*} được định tuyến qua API Gateway HTTP API, VPC Link và ALB nội bộ (hoặc trực tiếp ALB theo cấu hình bàn giao) tới ECS Fargate trên hai Availability Zone \cite{aws-vpc-link,aws-fargate}, cấu hình mở rộng từ 2 đến 6 task theo CPU hoặc số request.
+
+Trong bản nâng cấp \nolinkurl{handoff-deploy-guide.md}, container API kết nối trực tiếp tới \textbf{Amazon RDS PostgreSQL 16} (\texttt{db.t4g.micro}, ổ đĩa mã hóa \texttt{gp3} 20 GB, \texttt{PubliclyAccessible: false}, Security Group chỉ mở cổng TCP \texttt{5432} từ ECS task), không còn dùng init-container \texttt{fetch-db} tải SQLite từ S3. Chuỗi kết nối \nolinkurl{WATERDASH_DATABASE_URL} và \nolinkurl{WATERDASH_ADMIN_TOKEN} được quản lý qua AWS Secrets Manager. Để cổng Admin hoạt động qua CDN, CloudFront khai báo Cache Behavior riêng cho \nolinkurl{/api/v1/admin/*} đặt trước \nolinkurl{/api/*}, cho phép đủ phương thức \texttt{GET}, \texttt{HEAD}, \texttt{OPTIONS}, \texttt{PUT}, \texttt{POST}, \texttt{PATCH}, \texttt{DELETE} với chính sách \nolinkurl{Managed-CachingDisabled} và \nolinkurl{Managed-AllViewerExceptHostHeader} nhằm giữ nguyên header \texttt{X-Admin-Token} và luồng upload multipart.
+
+Đặc tả gồm hai chế độ mạng: chế độ tiết kiệm cho demo đặt ECS task trong public subnet với public IP (security group chỉ nhận inbound từ ALB); chế độ chuẩn đặt task trong private subnet và dùng NAT Gateway cho outbound.
+
+\subsection{Xác thực và tương thích frontend}
+Dashboard đọc công khai không bật JWT authorizer. Các route ghi và quản trị (\texttt{/api/v1/admin/*}) được bảo vệ ở tầng ứng dụng bằng \nolinkurl{WATERDASH_ADMIN_TOKEN} lưu trong AWS Secrets Manager (với Cognito làm hướng mở rộng phân quyền nhiều tài khoản). CloudFront phục vụ SPA và API trên cùng domain nên giữ nguyên đường dẫn tương đối \texttt{/api/v1}.
+
+\subsection{Làm mới dữ liệu, Data Lake Parquet và pipeline ML}
+EventBridge Scheduler kích hoạt Step Functions định kỳ (hoặc ECS RunTask \texttt{refresh}). Tác vụ làm mới chạy \texttt{load\_vn\_hcmc --download} (tải tập Bắc TP.HCM từ Zenodo) và tùy chọn \texttt{load\_weekly} để ghi trực tiếp dữ liệu sạch vào Amazon RDS PostgreSQL 16 và tự động đồng bộ các phân vùng Snappy Apache Parquet lên S3 (\nolinkurl{s3://<DataBucket>/parquet/dataset_id=<id>/year=<YYYY>/}).
+
+AWS Glue Data Catalog (\nolinkurl{AWS::Glue::Database} \nolinkurl{waterdash_lake} và \nolinkurl{AWS::Glue::Table} \nolinkurl{measurements_parquet}) lập danh mục trực tiếp các phân vùng Hive trên S3 để truy vấn serverless bằng Amazon Athena (cập nhật phân vùng qua \texttt{MSCK REPAIR TABLE}). Nhánh SageMaker Pipeline (BuildFeatures, Training Job Spot, Evaluate kiểm tra MAE so với persistence baseline, Model Registry, Batch Transform) tiếp tục phục vụ huấn luyện và dự báo \texttt{CODMn} cho tập CNEMC \cite{aws-sagemaker-pipelines}.
+
+\awsfigure{02-data-ml-streaming.png}{Luồng dữ liệu, ML theo lô và streaming trên AWS (tầng dữ liệu nâng cấp bổ sung RDS PostgreSQL 16 và S3 Hive Parquet).}{fig:aws-data-ml}
+
+\subsection{Streaming, backup và khôi phục thảm họa}
+Luồng streaming mở rộng nhận dữ liệu phát lại qua MQTT vào AWS IoT Core, sau đó Kinesis Data Streams và Lambda ghi trạng thái mới nhất vào DynamoDB; nhánh Firehose lưu S3 cho Glue Catalog và Athena truy vấn.
+
+Backup kết hợp S3 Versioning, Cross-Region Replication (CRR), ECR replication, AWS Backup (Vault Lock chế độ governance) và cơ chế sao lưu tự động 7 ngày của Amazon RDS. Region DR dùng cùng mã Terraform tại \texttt{ap-southeast-2}, đặt mục tiêu RPO $\le 15$ phút cho dữ liệu nguồn có CRR, RPO $\le 24$ giờ cho dữ liệu chỉ dùng AWS Backup và RTO $\le 1$ giờ.
+
+\awsfigure{03-backup-dr.png}{Kiến trúc backup và khôi phục thảm họa liên vùng trên AWS.}{fig:aws-backup-dr}
+
+\clearpage
+\subsection{Lựa chọn dịch vụ}
+\begin{table}[H]
 \centering
 \small
-\caption{Trạng thái xác minh các thành phần theo cấu hình và ROADMAP}\label{tab:verification-status}
-\begin{tabularx}{\textwidth}{p{0.23\textwidth}p{0.16\textwidth}L}
+\caption{Dịch vụ AWS trong kiến trúc triển khai (kèm nâng cấp RDS/Parquet) và vai trò}\label{tab:aws-services}
+\begin{tabularx}{\textwidth}{p{0.19\textwidth}p{0.33\textwidth}L}
 \toprule
-\textbf{Thành phần} & \textbf{Trạng thái} & \textbf{Bằng chứng / cách hiểu}\\
+\textbf{Lớp} & \textbf{Dịch vụ} & \textbf{Vai trò}\\
 \midrule
-API, ETL, SQLite, frontend & Implemented & Mã nguồn và OpenAPI hiện diện\\
-Dockerfile, Compose, Nginx & Configured & Cấu hình hợp lệ; chưa chứng minh đang chạy server\\
-hungthinhcloud & Unverified & Có tên server nhưng thiếu OS, URL, log triển khai\\
-TLS public & Unverified & Chỉ có \texttt{tls.conf.example}; Compose mặc định HTTP :8080\\
-AWS, SageMaker, backup/DR & Designed / Planned & Tài liệu có; chưa có hạ tầng triển khai\\
-GitHub Actions & Planned & B7 todo; không có workflow CI\\
-Load test/monitoring & Unverified & Không thấy kết quả tải hay dashboard vận hành\\
+Edge và web & CloudFront, ACM, WAF, S3 + OAC & HTTPS, phân phối SPA, bảo vệ edge và định tuyến không cache \nolinkurl{/api/v1/admin/*}\\
+API và compute & API Gateway, VPC Link, internal ALB, ECS Fargate & Định tuyến API, giữ backend trong VPC riêng và mở rộng 2--6 task\\
+CSDL & Amazon RDS PostgreSQL 16 (\texttt{db.t4g.micro}), Secrets Manager & Lưu trữ OLTP đa tập dữ liệu với \texttt{measurements} phân vùng năm; quản lý credential và \nolinkurl{WATERDASH_ADMIN_TOKEN}\\
+Data Lake \& BI & Amazon S3 (Hive Parquet Snappy), AWS Glue, Amazon Athena & Lưu trữ dạng cột tách tải phân tích Big Data và truy vấn SQL serverless\\
+ML & SageMaker Pipelines, Training Spot, Model Registry, Batch Transform & Huấn luyện/đánh giá dự báo \texttt{CODMn} theo lô có baseline gate\\
+Điều phối & EventBridge, Step Functions, Lambda, SNS & Lịch làm mới dữ liệu (RDS + S3 Parquet), retry và thông báo\\
+Streaming & IoT Core, Kinesis, DynamoDB, Firehose & Phần mở rộng phát lại sự kiện thời gian thực\\
+Vận hành & CloudWatch, X-Ray, CloudTrail, GuardDuty, KMS, Budgets & Giám sát, audit, mã hóa và kiểm soát chi phí\\
+IaC và CI/CD & Terraform, GitHub Actions OIDC, ECR & Dựng hạ tầng lặp lại và triển khai không dùng access key dài hạn\\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 \section{Mạng và biên truy cập}
-Compose tạo mạng bridge mặc định. Nginx publish host port 8080; API chỉ nghe port 8000 trong mạng Compose và không có port mapping ra host. Nginx gọi upstream bằng hostname \texttt{api}. Không có cấu hình subnet, firewall hoặc security group trong repository. Vì vậy, inbound đến host phụ thuộc cấu hình ngoài workspace.
+Trong Docker Compose, Nginx mở duy nhất cổng host \texttt{8080}; FastAPI (\texttt{:8000}) và PostgreSQL 16 (\texttt{:5432}) chỉ lắng nghe trong mạng bridge nội bộ và không ánh xạ cổng ra host. Trên AWS, CloudFront và WAF tiếp nhận truy cập HTTPS công khai, định tuyến qua API Gateway/ALB đến ECS trong VPC; Security Group của RDS chỉ cho phép kết nối TCP \texttt{5432} từ Security Group của ECS task.
 
 \section{Khả năng mở rộng và chịu lỗi}
-Stack khai báo một service web và một API trên một host; không có replicas, load balancer, cluster, autoscaling hay đa vùng. Restart policy giúp khởi động lại container khi tiến trình dừng; health check phát hiện API chưa sẵn sàng. Đây không phải HA cấp máy chủ: khi host hoặc đĩa dừng, không có node dự phòng hay replica tự động.
-
-SQLite giảm số dịch vụ phải vận hành. ETL ghi DB tạm, commit và dùng \texttt{os.replace} để thay file hoàn chỉnh. Thiết kế ưu tiên đơn giản, nhưng chưa có số liệu xác nhận giới hạn tải; cập nhật file cần được vận hành trong môi trường filesystem phù hợp và không có kết nối cũ giữ file mở.
+Việc chuyển từ tệp SQLite sang PostgreSQL 16 phân vùng năm xóa bỏ điểm nghẽn khóa ghi toàn tệp giữa truy vấn dashboard và Admin ingest, đồng thời cho phép nâng cấp lên Amazon RDS Multi-AZ mà không phải đổi mã nguồn truy vấn SQLAlchemy. Trên Compose cục bộ, stack vẫn chạy một bản sao cho mỗi service với \texttt{restart: unless-stopped} và \texttt{healthcheck}; môi trường AWS đạt khả năng mở rộng và chịu lỗi đa vùng nhờ ECS trên nhiều AZ, ALB, RDS backup và S3 CRR tại region DR.
